@@ -1,0 +1,73 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { normalizeSiteMeasure } from "../js/import/sitemeasure-adapter.mjs";
+
+function fixture() {
+  const p = (xMeters, yMeters) => ({ xMeters, yMeters });
+  const points = [p(0, 0), p(5, 0), p(5, 3), p(0, 3)];
+  const wall = (id, start, end) => ({ id, start, end, thicknessMeters: 0.2 });
+  const room = {
+    id: "room", name: "Room", points,
+    walls: [
+      wall("left", points[0], p(1, 0)), wall("middle", p(2, 0), p(3, 0)),
+      wall("right", p(4, 0), points[1]), wall("east", points[1], points[2]),
+      wall("south", points[2], points[3]), wall("west", points[3], points[0]),
+    ],
+    doors: [{ id: "door", wallId: "left", rightWallId: "middle", offsetMeters: 1, widthMeters: 1 }],
+    windows: [
+      { id: "split-window", wallId: "middle", rightWallId: "right", offsetMeters: 3, widthMeters: 1 },
+      { id: "window", wallId: "south", offsetMeters: 1, widthMeters: 2, heightMeters: 1.2 },
+    ],
+  };
+  const file = {
+    format: "sitemeasure-project", formatVersion: 1, applicationVersion: "1.0.0",
+    exportedAt: "2026-01-01T00:00:00Z",
+    project: { id: "project", name: "Test", schemaVersion: 1, preferredUnits: "imperial",
+      buildings: [{ id: "building", name: "Building", floors: [{ id: "floor", name: "Ground", level: 0, rooms: [room] }] }],
+    },
+  };
+  return { file, room };
+}
+
+test("normalizes local meters and split and unsplit openings without manufacturing missing heights", () => {
+  const { file } = fixture();
+  const result = normalizeSiteMeasure(file);
+  const room = result.buildings[0].floors[0].rooms[0];
+  assert.equal(result.sourceProjectId, "project");
+  assert.equal(room.id, "room");
+  assert.equal(room.heightM, null);
+  assert.deepEqual(room.openings.map(({ id, start, end, heightM, sillM }) => ({ id, start, end, heightM, sillM })), [
+    { id: "door", start: { x: 1, y: 0 }, end: { x: 2, y: 0 }, heightM: null, sillM: 0 },
+    { id: "split-window", start: { x: 3, y: 0 }, end: { x: 4, y: 0 }, heightM: null, sillM: null },
+    { id: "window", start: { x: 4, y: 3 }, end: { x: 2, y: 3 }, heightM: 1.2, sillM: null },
+  ]);
+  assert.deepEqual(room.issues.map(note => note.code), ["roomHeight", "openingHeight", "openingHeight", "windowSill"]);
+});
+
+test("reports bad split gaps, conflicting measurements and overlapping or disconnected walls", () => {
+  const { file, room } = fixture();
+  room.walls[0].lengthMeters = 1.5;
+  room.walls.push({ ...room.walls[3], id: "duplicate" });
+  room.doors[0].widthMeters = 0.5;
+  const result = normalizeSiteMeasure(file).buildings[0].floors[0].rooms[0];
+  assert.equal(result.walls[0].lengthM, 1);
+  assert.equal(result.walls[0].measuredLengthM, 1.5);
+  assert.ok(!result.openings.some(opening => opening.id === "door"));
+  for (const code of ["openingGap", "wallLength", "wallOverlap", "wallConnections"]) {
+    assert.ok(result.issues.some(note => note.code === code), code);
+  }
+});
+
+test("rejects backup containers and unknown versions", () => {
+  const { file } = fixture();
+  assert.throws(() => normalizeSiteMeasure({ ...file, format: "sitemeasure-backup" }), /smVersion/);
+  assert.throws(() => normalizeSiteMeasure({ ...file, formatVersion: 2 }), /smVersion/);
+});
+
+test("previews an exported split gap even when its neighbor is not aligned", () => {
+  const { file, room } = fixture();
+  room.walls[2].end = { xMeters: 5, yMeters: 0.2 };
+  const result = normalizeSiteMeasure(file).buildings[0].floors[0].rooms[0];
+  assert.ok(result.openings.some(opening => opening.id === "split-window"));
+  assert.ok(result.issues.some(note => note.code === "openingAlignment" && note.entityId === "split-window"));
+});

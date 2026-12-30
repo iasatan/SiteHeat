@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="hu">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#172b3a">
+    <meta name="description" content="Local-first building heat-loss analysis">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="stylesheet" href="./css/main.css">
+    <title>SiteHeat</title>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="SiteHeat home">
+        <span class="brand-mark" aria-hidden="true">S</span>
+        <span>SiteHeat</span>
+      </a>
+      <div class="topbar-actions">
+        <span id="save-status" class="save-status" role="status"></span>
+        <label class="sr-only" for="language-select" data-i18n="language"></label>
+        <select id="language-select" aria-label="Language">
+          <option value="hu">Magyar</option>
+          <option value="en">English</option>
+        </select>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="intro">
+        <p class="eyebrow" data-i18n="eyebrow"></p>
+        <h1 data-i18n="title"></h1>
+        <p class="lede" data-i18n="description"></p>
+      </section>
+
+      <section class="panel project-panel" aria-labelledby="project-heading">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow" data-i18n="projectLabel"></p>
+            <h2 id="project-heading" data-i18n="projectHeading"></h2>
+          </div>
+          <div class="button-row">
+            <button id="new-project" class="button button-secondary" type="button" data-i18n="newProject"></button>
+            <button id="export-project" class="button button-secondary" type="button" data-i18n="exportProject"></button>
+            <button id="import-project" class="button button-secondary" type="button" data-i18n="importProject"></button>
+            <input id="project-file" class="sr-only" type="file" accept="application/json,.json">
+          </div>
+        </div>
+
+        <label class="field project-name">
+          <span data-i18n="projectName"></span>
+          <input id="project-name" type="text" maxlength="120" autocomplete="off">
+        </label>
+        <label class="field project-picker">
+          <span data-i18n="openProject"></span>
+          <select id="project-picker"></select>
+        </label>
+        <p class="section-note import-note" data-i18n="importNote"></p>
+        <details id="saved-plan" hidden>
+          <summary data-i18n="smPreview"></summary>
+          <div id="saved-plan-preview" class="plan-preview"></div>
+        </details>
+
+        <div class="field-grid">
+          <label class="field">
+            <span data-i18n="zoneName"></span>
+            <input id="zone-name" type="text" maxlength="120">
+          </label>
+          <label class="field">
+            <span data-i18n="volume"></span>
+            <input id="zone-volume" type="number" min="0" step="0.1" inputmode="decimal">
+          </label>
+          <label class="field">
+            <span data-i18n="airChanges"></span>
+            <input id="zone-ach" type="number" min="0" step="0.01" inputmode="decimal">
+          </label>
+          <label class="field">
+            <span data-i18n="setpoint"></span>
+            <input id="setpoint" type="number" step="0.1" inputmode="decimal">
+          </label>
+          <label class="field">
+            <span data-i18n="outdoorTemperature"></span>
+            <input id="outdoor-temperature" type="number" step="0.1" inputmode="decimal">
+          </label>
+        </div>
+      </section>
+
+      <section class="panel envelope-panel" aria-labelledby="envelope-heading">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow" data-i18n="envelopeLabel"></p>
+            <h2 id="envelope-heading" data-i18n="envelopeHeading"></h2>
+          </div>
+          <button id="add-boundary" class="button button-primary" type="button" data-i18n="addBoundary"></button>
+        </div>
+        <p class="section-note" data-i18n="envelopeNote"></p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col" data-i18n="boundaryName"></th>
+                <th scope="col" data-i18n="area"></th>
+                <th scope="col" data-i18n="uValue"></th>
+                <th scope="col" data-i18n="heatLoss"></th>
+                <th scope="col"><span class="sr-only" data-i18n="actions"></span></th>
+              </tr>
+            </thead>
+            <tbody id="boundary-rows"></tbody>
+          </table>
+          <p id="empty-boundaries" class="empty-state" data-i18n="emptyBoundaries"></p>
+        </div>
+      </section>
+
+      <section class="results" aria-labelledby="results-heading">
+        <div class="results-heading">
+          <div>
+            <p class="eyebrow" data-i18n="resultsLabel"></p>
+            <h2 id="results-heading" data-i18n="resultsHeading"></h2>
+          </div>
+          <p id="calculation-message" class="calculation-message" role="status"></p>
+        </div>
+        <div class="metric-grid">
+          <article class="metric-card">
+            <span data-i18n="transmissionCoefficient"></span>
+            <strong id="transmission-result">—</strong>
+            <small>W/K</small>
+          </article>
+          <article class="metric-card">
+            <span data-i18n="ventilationCoefficient"></span>
+            <strong id="ventilation-result">—</strong>
+            <small>W/K</small>
+          </article>
+          <article class="metric-card metric-highlight">
+            <span data-i18n="designHeatLoad"></span>
+            <strong id="design-result">—</strong>
+            <small>W</small>
+          </article>
+        </div>
+        <p class="disclaimer" data-i18n="calculationDisclaimer"></p>
+      </section>
+
+      <footer class="footer">
+        <span data-i18n="localStorageNote"></span>
+        <button id="install-app" class="text-button" type="button" hidden data-i18n="installApp"></button>
+      </footer>
+    </main>
+    <dialog id="plan-dialog" aria-labelledby="plan-dialog-title">
+      <form method="dialog">
+        <h2 id="plan-dialog-title" data-i18n="smPreview"></h2>
+        <p id="plan-source-name"></p>
+        <div id="plan-preview" class="plan-preview"></div>
+        <p class="section-note" data-i18n="smSaveNote"></p>
+        <div class="button-row">
+          <button class="button button-secondary" value="cancel" data-i18n="smCancel"></button>
+          <button class="button button-primary" value="save" data-i18n="smSave"></button>
+        </div>
+      </form>
+    </dialog>
+    <div id="toast" class="toast" role="alert" hidden></div>
+    <script type="module" src="./js/app.mjs"></script>
+  </body>
+</html>
