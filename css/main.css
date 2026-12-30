@@ -98,6 +98,20 @@ h2 { margin: 0; font-size: 19px; letter-spacing: -.025em; }
 .plan-door { stroke: #a65a16; }
 .plan-window { stroke: #206db6; }
 .plan-issues { padding-inline-start: 22px; overflow-wrap: anywhere; font-size: 13px; }
+.building-scene { display: block; width: 100%; max-height: 480px; background: #eef4f4; touch-action: none; }
+.scene-tools { flex-wrap: wrap; margin-block: 14px; }
+.analysis-workbench details { border-bottom: 1px solid var(--line); padding: 15px 0; }
+.analysis-workbench summary { cursor: pointer; font-weight: 700; }
+.analysis-workbench .field { margin-block: 10px; }
+.analysis-workbench textarea { width: 100%; padding: 8px; border: 1px solid var(--line); font: 13px monospace; }
+.analysis-workbench > button { margin-top: 15px; }
+.analysis-chart { display: block; width: 100%; max-width: 720px; }
+@media print {
+  .topbar, button, #project-picker, input[type="file"] { display: none !important; }
+  .workspace { width: 100%; margin: 0; }
+  .results { print-color-adjust: exact; }
+  .panel, .results { break-inside: avoid; }
+}
 .field-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 17px 20px; margin-top: 18px; }
 .field { display: grid; gap: 7px; color: #435661; font-size: 12px; font-weight: 700; }
 .field input, .boundary-input {

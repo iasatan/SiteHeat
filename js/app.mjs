@@ -2,6 +2,8 @@ import { createProject, PROJECT_SCHEMA_VERSION, validateProject } from "./core/p
 import { MAX_SITE_MEASURE_BYTES, normalizeSiteMeasure } from "./import/sitemeasure-adapter.mjs";
 import { renderPlanPreview } from "./import/plan-preview.mjs";
 import { calculateHeatLoss } from "./physics/heat-loss.mjs";
+import { mountBuilding } from "./building/workspace.mjs";
+import { mountWorkbench } from "./physics/workbench.mjs";
 import { getProject, listProjects, saveProject } from "./storage/project-store.mjs";
 
 const elements = Object.fromEntries([
@@ -18,6 +20,7 @@ let saveTimer;
 let deferredInstallPrompt;
 let toastTimer;
 let currentLanguage = "hu";
+let unmountWorkbench;
 
 function makeId(prefix) {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
@@ -95,7 +98,7 @@ function renderBoundaries() {
     uInput.className = "boundary-input boundary-number";
     uInput.type = "number";
     uInput.min = "0";
-    uInput.step = "0.01";
+    uInput.step = "any";
     uInput.inputMode = "decimal";
     uInput.value = boundary.uValueWm2K ?? "";
     uInput.setAttribute("aria-label", t("uValue"));
@@ -133,6 +136,13 @@ function render() {
   elements["saved-plan"].hidden = !geometry;
   if (geometry) renderPlanPreview(elements["saved-plan-preview"], geometry, t);
   else elements["saved-plan-preview"].replaceChildren();
+  document.getElementById("building-panel").hidden = !geometry;
+  const showFrame = mountBuilding(document.getElementById("building-workspace"), project, t, scheduleSave);
+  unmountWorkbench?.();
+  unmountWorkbench = mountWorkbench(document.getElementById("analysis-workbench"), project, t, scheduleSave, () => {
+    renderBoundaries();
+    updateCalculations();
+  }, showFrame ?? (() => {}));
 }
 
 async function refreshProjectPicker() {
@@ -315,7 +325,7 @@ async function importProject(file) {
 }
 
 function bindEvents() {
-  document.querySelectorAll(".field input").forEach(input => {
+  document.querySelectorAll(".project-panel .field-grid input, #project-name").forEach(input => {
     input.addEventListener("input", updateProjectFromForm);
   });
   elements["language-select"].addEventListener("change", event => {

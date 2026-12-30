@@ -39,6 +39,24 @@ export function validateProject(project) {
     issues.push("Building must contain zones and boundaries arrays.");
     return issues;
   }
+  const record = value => value !== null && typeof value === "object" && !Array.isArray(value);
+  const layout = project.building.layout;
+  if (layout !== undefined && (!record(layout) || !record(layout.floors) || !record(layout.rooms) ||
+      Object.values(layout.rooms).some(room => !record(room) || !record(room.openings)))) {
+    issues.push("Building layout has invalid room or floor settings.");
+  }
+  const analysis = project.analysis;
+  if (analysis !== undefined && (!record(analysis) ||
+      (analysis.measurements !== undefined && (!Array.isArray(analysis.measurements) ||
+        analysis.measurements.some((row, i, rows) => !record(row) || !isFiniteNumber(row.time) ||
+          !isFiniteNumber(new Date(row.time).getTime()) || (i > 0 && row.time <= rows[i - 1]?.time) ||
+          (row.temperatureC !== null && !isFiniteNumber(row.temperatureC)) ||
+          (row.humidity !== null && (!isFiniteNumber(row.humidity) || row.humidity < 0 || row.humidity > 100))))) ||
+      (analysis.scenarios !== undefined && (!Array.isArray(analysis.scenarios) ||
+        analysis.scenarios.some(s => !record(s) || typeof s.name !== "string" || typeof s.input !== "string" ||
+          ![s.heatWh, s.coolWh, s.deliveredWh].every(isFiniteNumber)))))) {
+    issues.push("Engineering data has invalid measurements or scenarios.");
+  }
   if (!project.conditions ||
       (project.conditions.outdoorTemperatureC !== null && !isFiniteNumber(project.conditions.outdoorTemperatureC))) {
     issues.push("Outdoor temperature must be a finite number or null.");
