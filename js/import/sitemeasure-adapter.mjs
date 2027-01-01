@@ -119,7 +119,9 @@ function normalizeRoom(source) {
         if (Math.abs(gap.across) > EPS || Math.abs(continuation.across) > EPS ||
           gap.along <= wall.lengthM || continuation.along <= gap.along) issue("openingAlignment", opening.id);
       }
-      const heightM = dimension(opening.heightMeters) ? opening.heightMeters : null;
+      const heightM = opening.heightMeters === undefined
+        ? (kind === "door" ? 2.1 : 1.2)
+        : dimension(opening.heightMeters) ? opening.heightMeters : null;
       const sillM = kind === "door" ? 0 :
         Number.isFinite(opening.sillHeightMeters) && opening.sillHeightMeters >= 0 ? opening.sillHeightMeters : null;
       if (heightM === null || (room.heightM !== null && heightM > room.heightM)) issue("openingHeight", opening.id);

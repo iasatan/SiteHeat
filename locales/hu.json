@@ -198,7 +198,7 @@
   "smIssue_openingWidth": "A nyílás méretei érvénytelenek, vagy túlnyúlik a falon.",
   "smIssue_openingGap": "A megosztott nyílás nem illeszkedik a falszakaszokhoz.",
   "smIssue_openingAlignment": "A megosztott nyílás nem esik egy egyenesbe mindkét szomszédos falszakasszal.",
-  "smIssue_openingHeight": "A nyílás magassága hiányzik, érvénytelen vagy meghaladja a helyiség magasságát.",
+  "smIssue_openingHeight": "A nyílás magassága érvénytelen vagy meghaladja a helyiség magasságát.",
   "smIssue_wallConnections": "A falak kerületén nyitott vagy elágazó végpontok vannak.",
   "smIssue_wallOverlap": "A kerület szakaszai keresztezik vagy átfedik egymást.",
   "smIssue_wallOutline": "A falak kerülete eltér a helyiség kontúrjától.",
