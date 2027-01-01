@@ -1,9 +1,11 @@
 {
   "engineering": "Mérnöki munkatér",
   "model3D": "3D épületnézet",
-  "modelNote": "A helyiségek automatikusan egymás mellé kerülnek. A szintek távolsága az alsó szint legnagyobb belmagassága + 30 cm; ez csak kiinduló elrendezés. A hiányzó belmagasságokat adja meg, és ellenőrizze a méreteket és a helyiségek elhelyezését. A szintmagasság kézzel is módosítható; a mező törlésével ismét automatikus lesz. Húzással forgathat, Shift+húzással mozgathat. A hiányos falak nem jelennek meg.",
+  "modelNote": "A helyiségek megőrzik az importált elhelyezésüket. A szintek távolsága az alsó szint legnagyobb belmagassága + 30 cm; ez csak kiinduló elrendezés. A hiányzó belmagasságokat adja meg, és ellenőrizze a méreteket és a helyiségek elhelyezését. A szintmagasság kézzel is módosítható; a mező törlésével ismét automatikus lesz. Húzással forgathat, Shift+húzással mozgathat. A hiányos falak nem jelennek meg.",
   "autoFloorElevations": "Szintmagasságok automatikus újraszámítása",
   "autoFloorElevationsConfirm": "Felülírja az összes kézzel megadott szintmagasságot az automatikusan számított értékkel?",
+  "restoreRoomPositions": "Importált helyiségelrendezés visszaállítása",
+  "restoreRoomPositionsConfirm": "Felülírja a helyiségek eltolását és elforgatását az importált alaprajz szerinti elrendezéssel?",
   "allFloors": "Minden szint",
   "floorVisibility": "Látható szint",
   "ceilingVisibility": "Mennyezetek kapcsolása",

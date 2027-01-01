@@ -5,48 +5,37 @@ export function planRooms(geometry) {
   }))));
 }
 
-export function initializeLayout(rooms, layout) {
+export function initializeLayout(rooms, layout, { resetPositions = false } = {}) {
   const byBuilding = new Map();
   for (const ref of rooms) {
-    const floors = byBuilding.get(ref.building.id) ?? new Map();
-    const floorRooms = floors.get(ref.floorKey) ?? [];
-    floorRooms.push(ref);
-    floors.set(ref.floorKey, floorRooms);
-    byBuilding.set(ref.building.id, floors);
+    const buildingRooms = byBuilding.get(ref.building.id) ?? [];
+    buildingRooms.push(ref);
+    byBuilding.set(ref.building.id, buildingRooms);
   }
 
-  let buildingOffset = 0;
+  let previousMaxX = null;
   let changed = false;
-  for (const floors of byBuilding.values()) {
-    const floorWidths = [...floors.values()].map(floorRooms => floorRooms.reduce((width, ref) => {
-      const xs = ref.room.outline.map(point => point.x);
-      return width + (xs.length ? Math.max(...xs) - Math.min(...xs) : 0) + 1.5;
-    }, 0));
-    for (const [, floorRooms] of floors) {
-      let cursor = buildingOffset;
-      for (const { room, key } of floorRooms) {
-        const placement = layout.rooms[key] ??= { openings: {} };
-        placement.openings ??= {};
-        const xs = room.outline.map(point => point.x);
-        const ys = room.outline.map(point => point.y);
-        const minX = xs.length ? Math.min(...xs) : 0;
-        const minY = ys.length ? Math.min(...ys) : 0;
-        if (!Number.isFinite(placement.x)) {
-          placement.x = cursor - minX;
-          changed = true;
-        }
-        if (!Number.isFinite(placement.y)) {
-          placement.y = -minY;
-          changed = true;
-        }
-        if (!Number.isFinite(placement.angle)) {
-          placement.angle = 0;
-          changed = true;
-        }
-        cursor += (xs.length ? Math.max(...xs) - minX : 0) + 1.5;
+  for (const buildingRooms of byBuilding.values()) {
+    let minX = Infinity, maxX = -Infinity;
+    for (const { room } of buildingRooms) {
+      for (const point of room.outline) {
+        minX = Math.min(minX, point.x);
+        maxX = Math.max(maxX, point.x);
       }
     }
-    buildingOffset += Math.max(...floorWidths, 0) + 3;
+    if (!Number.isFinite(minX)) minX = maxX = 0;
+    const offsetX = previousMaxX === null ? 0 : previousMaxX + 3 - minX;
+    previousMaxX = maxX + offsetX;
+    for (const { key } of buildingRooms) {
+      const placement = layout.rooms[key] ??= { openings: {} };
+      placement.openings ??= {};
+      for (const [axis, value] of [["x", offsetX], ["y", 0], ["angle", 0]]) {
+        if (resetPositions ? placement[axis] !== value : !Number.isFinite(placement[axis])) {
+          placement[axis] = value;
+          changed = true;
+        }
+      }
+    }
   }
   if (!layout.autoFloors) {
     layout.autoFloors = {};

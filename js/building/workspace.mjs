@@ -72,6 +72,12 @@ export function mountBuilding(container, project, t, changed, addExterior) {
   button(t("wallTransparency"), () => transparent = !transparent);
   button(t("roomIsolation"), () => isolated = !isolated);
   button(t("explodeFloors"), () => exploded = !exploded);
+  button(t("restoreRoomPositions"), () => {
+    if (!window.confirm(t("restoreRoomPositionsConfirm"))) return;
+    if (initializeLayout(rooms, layout, { resetPositions: true })) changed();
+    fields();
+    rebuild();
+  });
   button(t("autoFloorElevations"), () => {
     if (!window.confirm(t("autoFloorElevationsConfirm"))) return;
     for (const { floorKey } of rooms) layout.autoFloors[floorKey] = true;
