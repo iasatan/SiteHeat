@@ -28,10 +28,43 @@ test("initializes a level-based room layout while preserving manually placed coo
   assert.equal(initializeLayout(refs, layout), true);
   assert.equal(layout.floors[refs[0].floorKey], 0);
   assert.ok(Math.abs(layout.floors[refs[2].floorKey] - 4.1) < 1e-10);
-  assert.deepEqual(layout.rooms[refs[0].key], { x: -5, y: -2, angle: 0, openings: {} });
+  assert.deepEqual(layout.rooms[refs[0].key], { x: 0, y: 0, angle: 0, openings: {} });
   assert.deepEqual(layout.rooms[refs[1].key], { x: 20, y: 5, angle: 45, openings: {} });
-  assert.deepEqual(layout.rooms[refs[2].key], { x: -1, y: 2, angle: 0, openings: {} });
+  assert.deepEqual(layout.rooms[refs[2].key], { x: 0, y: 0, angle: 0, openings: {} });
   assert.equal(initializeLayout(refs, layout), false);
+});
+
+test("keeps imported room and floor coordinates together and restores old placements on request", () => {
+  const room = (id, x, y, width, depth) => ({
+    id, heightM: 2.1, walls: [], openings: [],
+    outline: [{ x, y }, { x: x + width, y }, { x: x + width, y: y + depth }, { x, y: y + depth }],
+  });
+  const refs = planRooms({ buildings: [
+    { id: "first", floors: [
+      { id: "ground", level: 0, rooms: [
+        room("living", 2.5, 1.5, 4, 3.1), room("kitchen", 3.822, 4.626, 2.4, 2),
+        room("hall", 2.482, 4.6, 1.34, 3.6), room("bath", 3.822, 6.703, 2.4, 1.5),
+      ] },
+      { id: "upper", level: 1, rooms: [room("upper-room", 3.9, 2.572, 2.62, 3.128)] },
+    ] },
+    { id: "second", floors: [{ id: "ground", level: 0, rooms: [room("other", -2, 0, 1, 1)] }] },
+  ] });
+  const layout = { floors: {}, rooms: {} };
+  initializeLayout(refs, layout);
+  const scene = buildScene(refs, layout);
+  for (const ref of refs.slice(0, 5)) {
+    const face = scene.faces.find(face => face.key === ref.key && face.kind === "floor");
+    assert.deepEqual(face.points.map(([x, y]) => ({ x, y })), ref.room.outline);
+  }
+  assert.equal(layout.rooms[refs[5].key].x, 11.52);
+  layout.rooms[refs[0].key] = { x: 42, y: -3, angle: 90, height: 3, zone: 2, openings: { door: { height: 2 } } };
+  initializeLayout(refs, layout);
+  assert.equal(layout.rooms[refs[0].key].x, 42);
+  assert.equal(initializeLayout(refs, layout, { resetPositions: true }), true);
+  assert.deepEqual(layout.rooms[refs[0].key], {
+    x: 0, y: 0, angle: 0, height: 3, zone: 2, openings: { door: { height: 2 } },
+  });
+  assert.equal(initializeLayout(refs, layout, { resetPositions: true }), false);
 });
 
 test("recalculates automatic elevations from room heights and preserves manual elevations", () => {
