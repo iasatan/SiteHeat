@@ -59,6 +59,15 @@ test("reports explicitly invalid opening heights instead of applying display def
   assert.equal(normalized.openings[1].heightM, null);
 });
 
+test("uses omitted display-default heights when estimating exterior opening areas", () => {
+  const { file, room: sourceRoom } = fixture();
+  sourceRoom.heightMeters = 3;
+  delete sourceRoom.windows[1].heightMeters;
+  sourceRoom.windows[1].sillHeightMeters = 0.8;
+  const room = normalizeSiteMeasure(file).buildings[0].floors[0].rooms[0];
+  assert.equal(exteriorAreas(room, "south", { height: 3 }).opaque, 12.6);
+});
+
 test("reports bad split gaps, conflicting measurements and overlapping or disconnected walls", () => {
   const { file, room } = fixture();
   room.walls[0].lengthMeters = 1.5;
