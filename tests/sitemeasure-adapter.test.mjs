@@ -31,7 +31,7 @@ function fixture() {
   return { file, room };
 }
 
-test("normalizes local meters and split and unsplit openings without manufacturing missing heights", () => {
+test("normalizes local meters and uses SiteMeasure display heights when opening heights are omitted", () => {
   const { file } = fixture();
   const result = normalizeSiteMeasure(file);
   const room = result.buildings[0].floors[0].rooms[0];
@@ -39,13 +39,33 @@ test("normalizes local meters and split and unsplit openings without manufacturi
   assert.equal(room.id, "room");
   assert.equal(room.heightM, null);
   assert.deepEqual(room.openings.map(({ id, start, end, heightM, sillM }) => ({ id, start, end, heightM, sillM })), [
-    { id: "door", start: { x: 1, y: 0 }, end: { x: 2, y: 0 }, heightM: null, sillM: 0 },
-    { id: "split-window", start: { x: 3, y: 0 }, end: { x: 4, y: 0 }, heightM: null, sillM: null },
+    { id: "door", start: { x: 1, y: 0 }, end: { x: 2, y: 0 }, heightM: 2.1, sillM: 0 },
+    { id: "split-window", start: { x: 3, y: 0 }, end: { x: 4, y: 0 }, heightM: 1.2, sillM: null },
     { id: "window", start: { x: 4, y: 3 }, end: { x: 2, y: 3 }, heightM: 1.2, sillM: null },
   ]);
-  assert.deepEqual(room.issues.map(note => note.code), [
-    "roomHeight", "openingHeight", "openingHeight", "windowSill", "windowSill",
+  assert.deepEqual(room.issues.map(note => note.code), ["roomHeight", "windowSill", "windowSill"]);
+});
+
+test("reports explicitly invalid opening heights instead of applying display defaults", () => {
+  const { file, room } = fixture();
+  room.heightMeters = 2;
+  room.doors[0].heightMeters = 2.4;
+  room.windows[0].heightMeters = -1;
+  const normalized = normalizeSiteMeasure(file).buildings[0].floors[0].rooms[0];
+  assert.deepEqual(normalized.issues.filter(note => note.code === "openingHeight").map(note => note.entityId), [
+    "door", "split-window",
   ]);
+  assert.equal(normalized.openings[0].heightM, 2.4);
+  assert.equal(normalized.openings[1].heightM, null);
+});
+
+test("uses omitted display-default heights when estimating exterior opening areas", () => {
+  const { file, room: sourceRoom } = fixture();
+  sourceRoom.heightMeters = 3;
+  delete sourceRoom.windows[1].heightMeters;
+  sourceRoom.windows[1].sillHeightMeters = 0.8;
+  const room = normalizeSiteMeasure(file).buildings[0].floors[0].rooms[0];
+  assert.equal(exteriorAreas(room, "south", { height: 3 }).opaque, 12.6);
 });
 
 test("reports bad split gaps, conflicting measurements and overlapping or disconnected walls", () => {

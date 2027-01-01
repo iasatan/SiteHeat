@@ -198,7 +198,7 @@
   "smIssue_openingWidth": "Opening dimensions are invalid or extend beyond its wall.",
   "smIssue_openingGap": "Split opening does not match its wall segments.",
   "smIssue_openingAlignment": "Split opening is not aligned with both neighboring wall segments.",
-  "smIssue_openingHeight": "Opening height is missing, invalid, or exceeds room height.",
+  "smIssue_openingHeight": "Opening height is invalid or exceeds room height.",
   "smIssue_wallConnections": "Wall perimeter has disconnected or branching endpoints.",
   "smIssue_wallOverlap": "Perimeter segments cross or overlap.",
   "smIssue_wallOutline": "Wall perimeter disagrees with the room outline.",
