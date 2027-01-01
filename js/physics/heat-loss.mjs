@@ -7,6 +7,36 @@ function ventilationLoss(volume, airChanges) {
   return AIR_DENSITY_KG_M3 * AIR_SPECIFIC_HEAT_J_KG_K * (volume * airChanges / 3600);
 }
 
+function roomVolumeM3(room, height) {
+  const points = room.outline;
+  if (points.length < 3 || !Number.isFinite(height) || height <= 0 ||
+      points.some(point => !Number.isFinite(point.x) || !Number.isFinite(point.y))) return null;
+  const origin = points[0];
+  const twiceArea = points.reduce((sum, p, i) => {
+    const q = points[(i + 1) % points.length];
+    return sum + (p.x - origin.x) * (q.y - origin.y) - (p.y - origin.y) * (q.x - origin.x);
+  }, 0);
+  if (!Number.isFinite(twiceArea) || twiceArea === 0) return null;
+  return Math.abs(twiceArea) * height / 2;
+}
+
+export function zoneRoomVolume(project, zoneNumber = 1) {
+  const { siteMeasureGeometry, layout } = project.building;
+  if (!siteMeasureGeometry) return null;
+  const rooms = planRooms(siteMeasureGeometry).filter(({ key }) => {
+    const assignedZone = layout?.rooms[key]?.zone;
+    return assignedZone === zoneNumber || (zoneNumber === 1 && assignedZone == null);
+  });
+  if (!rooms.length) return null;
+  let volume = 0;
+  for (const { key, room } of rooms) {
+    const roomVolume = roomVolumeM3(room, layout?.rooms[key]?.height ?? room.heightM);
+    if (roomVolume === null || !Number.isFinite(volume + roomVolume)) return null;
+    volume += roomVolume;
+  }
+  return volume;
+}
+
 export function roomEnvelopeLoss(project, zoneNumber, airChanges) {
   if (!Number.isFinite(airChanges) || airChanges < 0) throw new Error("networkNeedsAirChanges");
   const { siteMeasureGeometry, layout, boundaries } = project.building;
@@ -15,16 +45,9 @@ export function roomEnvelopeLoss(project, zoneNumber, airChanges) {
   let volume = 0, transmission = 0;
   const roomKeys = new Set(rooms.map(({ key }) => key));
   for (const { key, room } of rooms) {
-    const height = layout.rooms[key].height ?? room.heightM;
-    const points = room.outline;
-    if (points.length < 3 || !Number.isFinite(height) || height <= 0) throw new Error("networkNeedsRoomVolume");
-    const origin = points[0];
-    const twiceArea = points.reduce((sum, p, i) => {
-      const q = points[(i + 1) % points.length];
-      return sum + (p.x - origin.x) * (q.y - origin.y) - (p.y - origin.y) * (q.x - origin.x);
-    }, 0);
-    if (!Number.isFinite(twiceArea) || twiceArea === 0) throw new Error("networkNeedsRoomVolume");
-    volume += Math.abs(twiceArea) * height / 2;
+    const roomVolume = roomVolumeM3(room, layout.rooms[key].height ?? room.heightM);
+    if (roomVolume === null || !Number.isFinite(volume + roomVolume)) throw new Error("networkNeedsRoomVolume");
+    volume += roomVolume;
   }
   let surfaceCount = 0;
   for (const surface of boundaries) {
@@ -55,13 +78,9 @@ export function calculateHeatLoss(project) {
   if (project.building.zones.length !== 1) return { valid: false, reason: "unsupportedZones" };
   if (!Number.isFinite(outdoorTemperatureC)) return { valid: false, reason: "missingInputs" };
 
-  const required = [
-    ["volumeM3", "Zone air volume"],
-    ["airChangesPerHour", "Air-change rate"],
-    ["setpointC", "Indoor setpoint"],
-  ];
-  for (const [key] of required) {
-    if (!Number.isFinite(zone[key]) || zone[key] < 0) return { valid: false, reason: "missingInputs" };
+  const volumeM3 = zoneRoomVolume(project) ?? zone.volumeM3;
+  if (![volumeM3, zone.airChangesPerHour, zone.setpointC].every(value => Number.isFinite(value) && value >= 0)) {
+    return { valid: false, reason: "missingInputs" };
   }
   if (project.building.boundaries.length === 0) return { valid: false, reason: "missingBoundaries" };
 
@@ -82,7 +101,7 @@ export function calculateHeatLoss(project) {
     transmissionWPerK += boundaryCoefficient;
   }
 
-  const ventilationWPerK = ventilationLoss(zone.volumeM3, zone.airChangesPerHour);
+  const ventilationWPerK = ventilationLoss(volumeM3, zone.airChangesPerHour);
   const heatLossCoefficientWPerK = transmissionWPerK + ventilationWPerK;
   const designHeatLoadW = heatLossCoefficientWPerK * Math.max(0, zone.setpointC - outdoorTemperatureC);
   if (![ventilationWPerK, heatLossCoefficientWPerK, designHeatLoadW].every(Number.isFinite)) {

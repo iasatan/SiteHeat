@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateHeatLoss, roomEnvelopeLoss } from "../js/physics/heat-loss.mjs";
+import { calculateHeatLoss, roomEnvelopeLoss, zoneRoomVolume } from "../js/physics/heat-loss.mjs";
 
 test("copies only the assigned rooms' exterior rows and requires explicit ventilation and U-values", () => {
   const outline = [[0, 0], [4, 0], [4, 3], [0, 3]].map(([x, y]) => ({ x, y }));
@@ -44,6 +44,26 @@ test("calculates transmission, ventilation, and design load in SI units", () => 
   assert.equal(result.transmissionWPerK, 5);
   assert.equal(result.ventilationWPerK, 16.75);
   assert.equal(result.designHeatLoadW, 435);
+});
+
+test("uses room geometry for the single-zone air volume", () => {
+  const project = configuredProject();
+  const key = id => JSON.stringify(["b", "f", id]);
+  const outline = (width, depth) => [[0, 0], [width, 0], [width, depth], [0, depth]].map(([x, y]) => ({ x, y }));
+  project.building.siteMeasureGeometry = { buildings: [{ id: "b", floors: [{ id: "f", rooms: [
+    { id: "main", outline: outline(4, 3), heightM: 3 },
+    { id: "unassigned", outline: outline(2, 2), heightM: 4 },
+    { id: "other", outline: outline(10, 10), heightM: 3 },
+  ] }] }] };
+  project.building.layout = { floors: {}, rooms: {
+    [key("main")]: { zone: 1, height: 2 },
+    [key("unassigned")]: {},
+    [key("other")]: { zone: 2 },
+  } };
+
+  assert.equal(zoneRoomVolume(project), 40);
+  assert.equal(zoneRoomVolume(project, 2), 300);
+  assert.equal(calculateHeatLoss(project).ventilationWPerK, 6.7);
 });
 
 test("does not produce heat load for an outdoor temperature above setpoint", () => {
