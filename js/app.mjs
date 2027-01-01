@@ -1,4 +1,5 @@
 import { createProject, PROJECT_SCHEMA_VERSION, validateProject } from "./core/project.mjs";
+import { serializeProject, showApplicationVersion } from "./core/project-file.mjs";
 import { MAX_SITE_MEASURE_BYTES, normalizeSiteMeasure } from "./import/sitemeasure-adapter.mjs";
 import { renderPlanPreview } from "./import/plan-preview.mjs";
 import { calculateHeatLoss, zoneRoomVolume } from "./physics/heat-loss.mjs";
@@ -310,7 +311,7 @@ function readBoundaryChanges(event) {
 }
 
 function downloadProject() {
-  const blob = new Blob([`${JSON.stringify(project, null, 2)}\n`], { type: "application/json" });
+  const blob = new Blob([serializeProject(project)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
@@ -470,6 +471,7 @@ function bindEvents() {
 }
 
 async function start() {
+  showApplicationVersion(document.getElementById("application-version"));
   const [en, hu] = await Promise.all([
     fetch("./locales/en.json").then(response => {
       if (!response.ok) throw new Error(`Could not load English translations (${response.status}).`);

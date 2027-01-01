@@ -28,9 +28,9 @@ jobs:
           node-version: '22'
       - run: node --test
       - uses: actions/configure-pages@v5
-      - run: |
-          mkdir public
-          cp -r index.html manifest.webmanifest service-worker.js .nojekyll assets css js locales public/
+      - run: node scripts/build.mjs
+        env:
+          SITEHEAT_BUILD_NUMBER: ${{ github.run_number }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public
