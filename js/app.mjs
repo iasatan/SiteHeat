@@ -4,6 +4,7 @@ import { MAX_SITE_MEASURE_BYTES, normalizeSiteMeasure } from "./import/sitemeasu
 import { renderPlanPreview } from "./import/plan-preview.mjs";
 import { calculateHeatLoss, zoneRoomVolume } from "./physics/heat-loss.mjs";
 import { mountBuilding } from "./building/workspace.mjs";
+import { syncExteriorAreas } from "./building/envelope.mjs";
 import { mountWorkbench } from "./physics/workbench.mjs";
 import { mountWallAssembly } from "./physics/wall-assembly-editor.mjs";
 import { getProject, listProjects, saveProject } from "./storage/project-store.mjs";
@@ -109,9 +110,11 @@ function renderBoundaries() {
     areaInput.className = "boundary-input boundary-number";
     areaInput.type = "number";
     areaInput.min = "0";
-    areaInput.step = "0.1";
+    areaInput.step = "any";
     areaInput.inputMode = "decimal";
     areaInput.value = boundary.areaM2 ?? "";
+    areaInput.readOnly = boundary.geometrySurface !== undefined;
+    if (areaInput.readOnly) areaInput.title = t("areaAutomatic");
     areaInput.setAttribute("aria-label", t("area"));
     areaInput.dataset.field = "areaM2";
     areaCell.append(areaInput);
@@ -153,6 +156,7 @@ function renderBoundaries() {
 }
 
 function render() {
+  const areasChanged = syncExteriorAreas(project);
   const zone = project.building.zones[0];
   elements["project-name"].value = project.name;
   elements["zone-name"].value = zone.name;
@@ -171,6 +175,8 @@ function render() {
   document.getElementById("building-panel").hidden = !geometry;
   unmountWorkbench?.();
   const building = mountBuilding(document.getElementById("building-workspace"), project, t, () => {
+    syncExteriorAreas(project);
+    renderBoundaries();
     syncZoneVolume();
     scheduleSave();
   }, addExterior);
@@ -178,7 +184,7 @@ function render() {
     renderBoundaries();
     updateCalculations();
   }, building?.showFrame ?? (() => {}), building?.refresh ?? (() => {}));
-  if (syncZoneVolume()) scheduleSave();
+  if (syncZoneVolume() || areasChanged) scheduleSave();
 }
 
 async function refreshProjectPicker() {
@@ -282,10 +288,10 @@ function addExterior(roomKey, name, group) {
     throw new Error("exteriorDuplicate");
   }
   const rows = [
-    { areaM2: group.opaque, name: `${name} · ${t("boundaryName")} ${group.wallIds.join(", ")}` },
-    ...group.openings.map(o => ({ areaM2: o.areaM2, name: `${name} · ${t(o.kind)} ${o.id}` })),
+    { areaM2: group.opaque, name: `${name} · ${t("boundaryName")} ${group.wallIds.join(", ")}`, geometrySurface: { kind: "opaque" } },
+    ...group.openings.map(o => ({ areaM2: o.areaM2, name: `${name} · ${t(o.kind)} ${o.id}`, geometrySurface: { kind: "opening", id: o.id } })),
   ];
-  project.building.boundaries.push(...rows.filter(row => row.areaM2 > 0).map(row => ({
+  project.building.boundaries.push(...rows.map(row => ({
     ...row, id: makeId("boundary"), zoneId: project.building.zones[0].id, uValueWm2K: null, geometrySource: source,
   })));
   renderBoundaries();
@@ -299,6 +305,7 @@ function readBoundaryChanges(event) {
   if (!input || !row) return;
   const boundary = project.building.boundaries.find(item => item.id === row.dataset.boundaryId);
   if (!boundary) return;
+  if (input.dataset.field === "areaM2" && boundary.geometrySurface !== undefined) return;
   if (input.dataset.field === "name") {
     boundary.name = input.value;
   } else {

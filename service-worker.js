@@ -1,4 +1,4 @@
-const CACHE_NAME = `siteheat-shell-v21:${self.registration.scope}`;
+const CACHE_NAME = `siteheat-shell-v22:${self.registration.scope}`;
 const CACHE_SUFFIX = `:${self.registration.scope}`;
 const APP_SHELL = [
   "./",

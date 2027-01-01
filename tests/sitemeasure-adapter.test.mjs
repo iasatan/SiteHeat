@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeSiteMeasure } from "../js/import/sitemeasure-adapter.mjs";
 import { buildScene } from "../js/building/model.mjs";
-import { exteriorAreas } from "../js/building/envelope.mjs";
+import { exteriorAreas, syncExteriorAreas } from "../js/building/envelope.mjs";
+import { planRooms } from "../js/building/model.mjs";
 
 function fixture() {
   const p = (xMeters, yMeters) => ({ xMeters, yMeters });
@@ -120,6 +121,39 @@ test("copies one opaque area for a split wall and counts each opening only once"
   });
   assert.deepEqual(exteriorAreas(room, "right", placement), result);
   assert.equal(exteriorAreas(room, "south", { height: 3, openings: { window: { sill: 0.8 } } }).opaque, 12.6);
+});
+
+test("updates linked wall and opening areas, clears unresolved areas and preserves snapshots", () => {
+  const { file, room: sourceRoom } = fixture();
+  sourceRoom.heightMeters = 3;
+  sourceRoom.windows[1].sillHeightMeters = 0.8;
+  const geometry = normalizeSiteMeasure(file);
+  const { key } = planRooms(geometry)[0];
+  const source = JSON.stringify([key, ["south"]]);
+  const wall = { geometrySource: source, geometrySurface: { kind: "opaque" }, areaM2: 0, uValueWm2K: 0.4 };
+  const window = { geometrySource: source, geometrySurface: { kind: "opening", id: "window" }, areaM2: 0, uValueWm2K: 1.2 };
+  const snapshot = { geometrySource: source, areaM2: 7 };
+  const placement = { height: 3, openings: {} };
+  const project = { building: { siteMeasureGeometry: geometry, layout: { rooms: { [key]: placement } }, boundaries: [wall, window, snapshot] } };
+  assert.equal(syncExteriorAreas(project), true);
+  assert.equal(wall.areaM2, 12.6);
+  assert.equal(window.areaM2, 2.4);
+  assert.equal(snapshot.areaM2, 7);
+  assert.equal(syncExteriorAreas(project), false);
+  placement.height = 4;
+  placement.openings.window = { height: 2, sill: 1 };
+  assert.equal(syncExteriorAreas(project), true);
+  assert.equal(wall.areaM2, 16);
+  assert.equal(window.areaM2, 4);
+  assert.equal(wall.uValueWm2K, 0.4);
+  placement.height = 1;
+  syncExteriorAreas(project);
+  assert.equal(wall.areaM2, null);
+  assert.equal(window.areaM2, null);
+  placement.height = 4;
+  syncExteriorAreas(project);
+  assert.equal(wall.areaM2, 16);
+  assert.equal(window.areaM2, 4);
 });
 
 test("previews an exported split gap even when its neighbor is not aligned", () => {

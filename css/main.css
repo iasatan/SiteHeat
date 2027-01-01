@@ -61,7 +61,7 @@ button, select { cursor: pointer; }
 .topbar-actions, .button-row { display: flex; align-items: center; gap: 10px; }
 .topbar select { color: #fff; background: transparent; border: 1px solid #536571; }
 .topbar select option { color: #172b3a; }
-.save-status { min-width: 80px; color: #bdd1d7; font-size: 12px; text-align: right; }
+.save-status { color: #bdd1d7; font-size: 12px; text-align: right; }
 
 .workspace { width: min(1120px, calc(100% - 36px)); margin: 42px auto 28px; }
 .intro { max-width: 760px; margin: 0 0 26px; }
