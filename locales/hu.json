@@ -1,7 +1,9 @@
 {
   "engineering": "Mérnöki munkatér",
   "model3D": "3D épületnézet",
-  "modelNote": "Adja meg a mért szintmagasságokat, a helyiségek elhelyezését és a hiányzó nyílásméreteket. Húzással forgathat, Shift+húzással mozgathat. A hiányos falak nem jelennek meg.",
+  "modelNote": "A helyiségek automatikusan egymás mellé kerülnek. A szintek távolsága az alsó szint legnagyobb belmagassága + 30 cm; ez csak kiinduló elrendezés. A hiányzó belmagasságokat adja meg, és ellenőrizze a méreteket és a helyiségek elhelyezését. A szintmagasság kézzel is módosítható; a mező törlésével ismét automatikus lesz. Húzással forgathat, Shift+húzással mozgathat. A hiányos falak nem jelennek meg.",
+  "autoFloorElevations": "Szintmagasságok automatikus újraszámítása",
+  "autoFloorElevationsConfirm": "Felülírja az összes kézzel megadott szintmagasságot az automatikusan számított értékkel?",
   "allFloors": "Minden szint",
   "floorVisibility": "Látható szint",
   "ceilingVisibility": "Mennyezetek kapcsolása",

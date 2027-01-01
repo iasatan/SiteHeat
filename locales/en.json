@@ -1,7 +1,9 @@
 {
   "engineering": "Engineering workbench",
   "model3D": "3D building workspace",
-  "modelNote": "Enter surveyed floor elevations, room placement and missing opening dimensions. Drag to orbit, Shift-drag to pan. Unresolved walls are omitted, not filled in.",
+  "modelNote": "Rooms are automatically laid out side by side. Levels are separated by the lower level's greatest room height plus 30 cm; this is only a starting layout. Enter missing room heights and check dimensions and room positions. Floor elevations can be edited manually; clear the field to restore automatic calculation. Drag to orbit, Shift-drag to pan. Unresolved walls are omitted, not filled in.",
+  "autoFloorElevations": "Recalculate floor elevations automatically",
+  "autoFloorElevationsConfirm": "Replace all manually entered floor elevations with automatically calculated values?",
   "allFloors": "All floors",
   "floorVisibility": "Visible floor",
   "ceilingVisibility": "Toggle ceilings",

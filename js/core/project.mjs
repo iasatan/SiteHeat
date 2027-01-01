@@ -42,6 +42,8 @@ export function validateProject(project) {
   const record = value => value !== null && typeof value === "object" && !Array.isArray(value);
   const layout = project.building.layout;
   if (layout !== undefined && (!record(layout) || !record(layout.floors) || !record(layout.rooms) ||
+      (layout.autoFloors !== undefined && (!record(layout.autoFloors) ||
+        Object.values(layout.autoFloors).some(value => typeof value !== "boolean"))) ||
       Object.values(layout.rooms).some(room => !record(room) || !record(room.openings)))) {
     issues.push("Building layout has invalid room or floor settings.");
   }

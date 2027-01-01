@@ -3,12 +3,102 @@ import assert from "node:assert/strict";
 import { dewPoint, planarU, simulate } from "../js/physics/network.mjs";
 import { compareTemperatures, fitPassiveTimeConstant, mergeObservations, migrateSensorSeries, parseObservations } from "../js/physics/observations.mjs";
 import { createProject, validateProject } from "../js/core/project.mjs";
-import { buildScene, sensorPosition } from "../js/building/model.mjs";
+import { buildScene, initializeLayout, planRooms, sensorPosition, updateFloorElevations } from "../js/building/model.mjs";
 import { solarGain } from "../js/physics/solar.mjs";
 import { removeNetworkZone } from "../js/physics/network-editor.mjs";
 
 const zone = { capacity: 1000, loss: 100, initial: 20, target: 20, coolTarget: 25, heat: 0, cool: 0, gains: 0, cop: 2 };
 const base = { zones: [zone], links: [], outdoor: 0, hours: 10, stepMinutes: 1, offHours: 0 };
+
+test("initializes a level-based room layout while preserving manually placed coordinates", () => {
+  const geometry = { buildings: [{ id: "b", floors: [
+    { id: "ground", name: "Ground", level: 0, rooms: [
+      { id: "a", heightM: 2.1, outline: [{ x: 5, y: 2 }, { x: 7, y: 2 }, { x: 7, y: 4 }] },
+      { id: "c", heightM: 3.8, outline: [{ x: -1, y: 3 }, { x: 2, y: 3 }, { x: 2, y: 6 }] },
+    ] },
+    { id: "upper", name: "Upper", level: 2, rooms: [
+      { id: "d", outline: [{ x: 1, y: -2 }, { x: 3, y: -2 }, { x: 3, y: 0 }] },
+    ] },
+  ] }] };
+  const refs = planRooms(geometry);
+  const layout = { floors: {}, rooms: {
+    [refs[1].key]: { x: 20, y: 5, angle: 45, openings: {} },
+  } };
+
+  assert.equal(initializeLayout(refs, layout), true);
+  assert.equal(layout.floors[refs[0].floorKey], 0);
+  assert.ok(Math.abs(layout.floors[refs[2].floorKey] - 4.1) < 1e-10);
+  assert.deepEqual(layout.rooms[refs[0].key], { x: -5, y: -2, angle: 0, openings: {} });
+  assert.deepEqual(layout.rooms[refs[1].key], { x: 20, y: 5, angle: 45, openings: {} });
+  assert.deepEqual(layout.rooms[refs[2].key], { x: -1, y: 2, angle: 0, openings: {} });
+  assert.equal(initializeLayout(refs, layout), false);
+});
+
+test("recalculates automatic elevations from room heights and preserves manual elevations", () => {
+  const room = (id, heightM) => ({ id, heightM, outline: [] });
+  const geometry = { buildings: [{ id: "b", floors: [
+    { id: "top", level: 2, rooms: [room("top", 2.5)] },
+    { id: "basement", level: -1, rooms: [room("basement", 2.1)] },
+    { id: "ground", level: 0, rooms: [room("ground", 3.8)] },
+    { id: "first", level: 1, rooms: [room("first", 2.1)] },
+  ] }] };
+  const refs = planRooms(geometry);
+  const byFloor = id => refs.find(ref => ref.floor.id === id);
+  const layout = { floors: {}, rooms: {} };
+  initializeLayout(refs, layout);
+  const z = id => layout.floors[byFloor(id).floorKey];
+  assert.ok(Math.abs(z("basement") + 2.4) < 1e-10);
+  assert.equal(z("ground"), 0);
+  assert.ok(Math.abs(z("first") - 4.1) < 1e-10);
+  assert.ok(Math.abs(z("top") - 6.5) < 1e-10);
+  layout.rooms[byFloor("ground").key].height = 2.1;
+  updateFloorElevations(refs, layout);
+  assert.ok(Math.abs(z("first") - 2.4) < 1e-10);
+  assert.ok(Math.abs(z("top") - 4.8) < 1e-10);
+  layout.autoFloors[byFloor("first").floorKey] = false;
+  layout.floors[byFloor("first").floorKey] = 5;
+  updateFloorElevations(refs, layout);
+  assert.equal(z("first"), 5);
+  assert.ok(Math.abs(z("top") - 7.4) < 1e-10);
+});
+
+test("withholds dependent elevations when a room height is unknown and keeps existing elevations", () => {
+  const geometry = { buildings: [{ id: "b", floors: [
+    { id: "ground", level: 0, rooms: [{ id: "a", heightM: null, outline: [] }] },
+    { id: "first", level: 1, rooms: [{ id: "b", heightM: 2.1, outline: [] }] },
+    { id: "top", level: 2, rooms: [{ id: "c", heightM: 2.1, outline: [] }] },
+  ] }] };
+  const refs = planRooms(geometry);
+  const layout = { floors: { [refs[1].floorKey]: 7 }, rooms: {} };
+  initializeLayout(refs, layout);
+  assert.equal(layout.floors[refs[1].floorKey], 7);
+  assert.ok(Math.abs(layout.floors[refs[2].floorKey] - 9.4) < 1e-10);
+  layout.autoFloors[refs[1].floorKey] = true;
+  updateFloorElevations(refs, layout);
+  assert.equal(layout.floors[refs[1].floorKey], null);
+  assert.equal(layout.floors[refs[2].floorKey], null);
+  layout.rooms[refs[0].key].height = 2.1;
+  updateFloorElevations(refs, layout);
+  assert.ok(Math.abs(layout.floors[refs[1].floorKey] - 2.4) < 1e-10);
+});
+
+test("uses recalculated elevations in the 3D scene and persists automatic settings", () => {
+  const room = (id, heightM) => ({ id, heightM, walls: [], openings: [],
+    outline: [{ x: 0, y: 0 }, { x: 2, y: 0 }, { x: 0, y: 2 }],
+  });
+  const refs = planRooms({ buildings: [{ id: "b", floors: [
+    { id: "ground", level: 0, rooms: [room("a", 2.1)] },
+    { id: "upper", level: 1, rooms: [room("b", 3.8)] },
+  ] }] });
+  const layout = { floors: {}, rooms: {} };
+  initializeLayout(refs, layout);
+  const floor = buildScene(refs, layout).faces.find(face => face.key === refs[1].key && face.kind === "floor");
+  assert.ok(floor.points.every(([, , z]) => Math.abs(z - 2.4) < 1e-10));
+  const project = createProject("layout");
+  project.building.layout = JSON.parse(JSON.stringify(layout));
+  assert.deepEqual(validateProject(project), []);
+  assert.equal(initializeLayout(refs, project.building.layout), false);
+});
 
 test("removes incident links and preserves the endpoints of remaining links when deleting a zone", () => {
   const settings = { ...base, zones: [{ name: "A" }, { name: "B" }, { name: "C" }], links: [
