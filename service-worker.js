@@ -1,4 +1,4 @@
-const CACHE_NAME = `siteheat-shell-v20:${self.registration.scope}`;
+const CACHE_NAME = `siteheat-shell-v21:${self.registration.scope}`;
 const CACHE_SUFFIX = `:${self.registration.scope}`;
 const APP_SHELL = [
   "./",
@@ -6,6 +6,8 @@ const APP_SHELL = [
   "./manifest.webmanifest",
   "./css/main.css",
   "./js/app.mjs",
+  "./js/version.mjs",
+  "./js/core/project-file.mjs",
   "./js/core/project.mjs",
   "./js/building/model.mjs",
   "./js/building/envelope.mjs",
