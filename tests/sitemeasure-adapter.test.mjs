@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeSiteMeasure } from "../js/import/sitemeasure-adapter.mjs";
+import { exteriorAreas } from "../js/building/envelope.mjs";
 
 function fixture() {
   const p = (xMeters, yMeters) => ({ xMeters, yMeters });
@@ -62,6 +63,20 @@ test("rejects backup containers and unknown versions", () => {
   const { file } = fixture();
   assert.throws(() => normalizeSiteMeasure({ ...file, format: "sitemeasure-backup" }), /smVersion/);
   assert.throws(() => normalizeSiteMeasure({ ...file, formatVersion: 2 }), /smVersion/);
+});
+
+test("copies one opaque area for a split wall and counts each opening only once", () => {
+  const { file } = fixture();
+  const room = normalizeSiteMeasure(file).buildings[0].floors[0].rooms[0];
+  assert.throws(() => exteriorAreas(room, "middle", { height: 3 }), /areaUnresolved/);
+  const placement = { height: 3, openings: { door: { height: 2 }, "split-window": { height: 1, sill: 1 } } };
+  const result = exteriorAreas(room, "middle", placement);
+  assert.deepEqual(result, {
+    wallIds: ["left", "middle", "right"], opaque: 12,
+    openings: [{ id: "door", kind: "door", areaM2: 2 }, { id: "split-window", kind: "window", areaM2: 1 }],
+  });
+  assert.deepEqual(exteriorAreas(room, "right", placement), result);
+  assert.equal(exteriorAreas(room, "south", { height: 3, openings: { window: { sill: 0.8 } } }).opaque, 12.6);
 });
 
 test("previews an exported split gap even when its neighbor is not aligned", () => {

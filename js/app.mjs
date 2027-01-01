@@ -137,12 +137,12 @@ function render() {
   if (geometry) renderPlanPreview(elements["saved-plan-preview"], geometry, t);
   else elements["saved-plan-preview"].replaceChildren();
   document.getElementById("building-panel").hidden = !geometry;
-  const showFrame = mountBuilding(document.getElementById("building-workspace"), project, t, scheduleSave);
   unmountWorkbench?.();
+  const building = mountBuilding(document.getElementById("building-workspace"), project, t, scheduleSave, addExterior);
   unmountWorkbench = mountWorkbench(document.getElementById("analysis-workbench"), project, t, scheduleSave, () => {
     renderBoundaries();
     updateCalculations();
-  }, showFrame ?? (() => {}));
+  }, building?.showFrame ?? (() => {}), building?.refresh ?? (() => {}));
 }
 
 async function refreshProjectPicker() {
@@ -237,6 +237,23 @@ function addBoundary() {
   updateCalculations();
   const input = elements["boundary-rows"].querySelector(`[data-boundary-id="${CSS.escape(boundary.id)}"] [data-field="name"]`);
   input?.focus();
+  scheduleSave();
+}
+
+function addExterior(roomKey, name, group) {
+  const source = JSON.stringify([roomKey, group.wallIds]);
+  if (project.building.boundaries.some(boundary => boundary.geometrySource === source)) {
+    throw new Error("exteriorDuplicate");
+  }
+  const rows = [
+    { areaM2: group.opaque, name: `${name} · ${t("boundaryName")} ${group.wallIds.join(", ")}` },
+    ...group.openings.map(o => ({ areaM2: o.areaM2, name: `${name} · ${t(o.kind)} ${o.id}` })),
+  ];
+  project.building.boundaries.push(...rows.filter(row => row.areaM2 > 0).map(row => ({
+    ...row, id: makeId("boundary"), zoneId: project.building.zones[0].id, uValueWm2K: null, geometrySource: source,
+  })));
+  renderBoundaries();
+  updateCalculations();
   scheduleSave();
 }
 

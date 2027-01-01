@@ -1,6 +1,7 @@
-import { buildScene, planRooms } from "./model.mjs";
+import { buildScene, planRooms, sensorPosition } from "./model.mjs";
+import { exteriorAreas } from "./envelope.mjs";
 
-export function mountBuilding(container, project, t, changed) {
+export function mountBuilding(container, project, t, changed, addExterior) {
   container.replaceChildren();
   if (!project.building.siteMeasureGeometry) return;
   const rooms = planRooms(project.building.siteMeasureGeometry);
@@ -97,6 +98,19 @@ export function mountBuilding(container, project, t, changed) {
           (placement.walls ??= {})[wallKey] = value;
           persist();
         }, 0.001));
+        const add = document.createElement("button");
+        add.type = "button";
+        add.className = "button button-secondary";
+        add.textContent = t("addExterior");
+        add.addEventListener("click", () => {
+          try {
+            addExterior(key, room.name, exteriorAreas(room, current.id, placement));
+            inspector.textContent = t("exteriorAdded");
+          } catch (error) {
+            inspector.textContent = t(error.message);
+          }
+        });
+        wallFields.append(add);
       }
       wall.control.addEventListener("change", updateWallField);
       updateWallField();
@@ -120,16 +134,17 @@ export function mountBuilding(container, project, t, changed) {
   }
   function draw() {
     svg.replaceChildren();
-    const projected = scene.faces.filter(f =>
-      (ceilings || f.kind !== "ceiling") && (!isolated || f.key === choose.control.value) &&
-      (!floorFilter.control.value || f.floorKey === floorFilter.control.value)).map(face => {
+    const visible = f => (!isolated || f.key === choose.control.value) &&
+      (!floorFilter.control.value || f.floorKey === floorFilter.control.value);
+    const projectPoint = ([x, y, z], floor) => {
+      const forward = x * Math.sin(angle) + y * Math.cos(angle);
+      const up = z + (exploded ? floor.level * 2 : 0);
+      return [x * Math.cos(angle) - y * Math.sin(angle), forward * Math.sin(pitch) - up * Math.cos(pitch),
+        forward * Math.cos(pitch) + up * Math.sin(pitch)];
+    };
+    const projected = scene.faces.filter(f => (ceilings || f.kind !== "ceiling") && visible(f)).map(face => {
       const floor = rooms.find(r => r.floorKey === face.floorKey).floor;
-      const points = face.points.map(([x, y, z]) => {
-        const forward = x * Math.sin(angle) + y * Math.cos(angle);
-        const up = z + (exploded ? floor.level * 2 : 0);
-        return [x * Math.cos(angle) - y * Math.sin(angle), forward * Math.sin(pitch) - up * Math.cos(pitch),
-          forward * Math.cos(pitch) + up * Math.sin(pitch)];
-      });
+      const points = face.points.map(point => projectPoint(point, floor));
       return { ...face, points, depth: points.reduce((sum, p) => sum + p[2], 0) / points.length };
     });
     if (!projected.length) return;
@@ -139,9 +154,10 @@ export function mountBuilding(container, project, t, changed) {
       maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
     }
     const scale = zoom * Math.min(650 / Math.max(maxX - minX, 0.01), 350 / Math.max(maxY - minY, 0.01));
+    const screen = ([x, y]) => [360 + panX + (x - (minX + maxX) / 2) * scale, 210 + panY + (y - (minY + maxY) / 2) * scale];
     for (const face of projected.sort((a, b) => a.depth - b.depth)) {
       const polygon = document.createElementNS(svg.namespaceURI, "polygon");
-      polygon.setAttribute("points", face.points.map(([x, y]) => `${360 + panX + (x - (minX + maxX) / 2) * scale},${210 + panY + (y - (minY + maxY) / 2) * scale}`).join(" "));
+      polygon.setAttribute("points", face.points.map(point => screen(point).join(",")).join(" "));
       const zone = layout.rooms[face.key]?.zone;
       const temperature = Number.isInteger(zone) ? temperatures?.[zone - 1] : undefined;
       const hue = Math.min(240, Math.max(0, (30 - temperature) / 20 * 240));
@@ -162,6 +178,24 @@ export function mountBuilding(container, project, t, changed) {
       });
       svg.append(polygon);
     }
+    (project.analysis?.sensors ?? []).forEach((sensor, i) => {
+      const room = rooms.find(r => r.key === sensor.placement?.roomKey);
+      if (!room || !visible(room)) return;
+      const position = sensorPosition(room, layout, sensor.placement);
+      if (!position) return;
+      const [x, y] = screen(projectPoint(position, room.floor));
+      const mark = document.createElementNS(svg.namespaceURI, "circle");
+      const title = document.createElementNS(svg.namespaceURI, "title");
+      const reading = sensor.measurements.at(-1);
+      const label = sensor.name.trim() || `${t("sensorName")} ${i + 1}`;
+      title.textContent = reading
+        ? `${label} · ${new Date(reading.time).toISOString()} · ${reading.temperatureC ?? "—"} °C · ${reading.humidity ?? "—"}%` : label;
+      mark.setAttribute("cx", x); mark.setAttribute("cy", y); mark.setAttribute("r", 6);
+      mark.setAttribute("fill", "#172b3a"); mark.setAttribute("stroke", "white");
+      mark.setAttribute("role", "img"); mark.setAttribute("aria-label", title.textContent);
+      mark.append(title);
+      svg.append(mark);
+    });
   }
   svg.addEventListener("pointerdown", event => {
     drag = { x: event.clientX, y: event.clientY, moved: false, pan: event.shiftKey || event.button === 1 };
@@ -177,5 +211,5 @@ export function mountBuilding(container, project, t, changed) {
   });
   fields();
   rebuild();
-  return frame => { temperatures = frame; draw(); };
+  return { showFrame: frame => { temperatures = frame; draw(); }, refresh: draw };
 }

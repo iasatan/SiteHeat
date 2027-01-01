@@ -1,13 +1,16 @@
 import { dewPoint, planarU } from "./network.mjs";
-import { compareTemperatures, fitPassiveTimeConstant, parseObservations } from "./observations.mjs";
-import { calculateHeatLoss } from "./heat-loss.mjs";
+import { compareTemperatures, fitPassiveTimeConstant, mergeObservations, migrateSensorSeries, parseObservations } from "./observations.mjs";
+import { calculateHeatLoss, roomEnvelopeLoss } from "./heat-loss.mjs";
 import { solarGain } from "./solar.mjs";
+import { downloadWeather } from "./weather.mjs";
+import { mountNetworkEditor } from "./network-editor.mjs";
+import { planRooms, sensorPosition } from "../building/model.mjs";
 
-export function mountWorkbench(container, project, t, changed, updateBoundaries, showFrame) {
+export function mountWorkbench(container, project, t, changed, updateBoundaries, showFrame, refreshBuilding) {
   const data = project.analysis ?? {};
   const persist = () => { project.analysis = data; changed(); };
   container.replaceChildren();
-  let worker, result, configuration;
+  let worker, result, configuration, weatherRequest;
   const node = (parent, tag, text) => {
     const element = document.createElement(tag);
     if (text) element.textContent = text;
@@ -116,15 +119,29 @@ export function mountWorkbench(container, project, t, changed, updateBoundaries,
   });
 
   const dynamic = details("simulation", "simulationNote");
+  const refreshEditor = mountNetworkEditor(dynamic, t, () => input.value.trim()
+    ? JSON.parse(input.value) : { zones: [{}], links: [] }, settings => {
+    if (worker) return false;
+    input.value = JSON.stringify(settings, null, 2);
+    applySimulationInput();
+    return true;
+  }, () => {
+    const loss = calculateHeatLoss(project);
+    return loss.valid ? loss.heatLossCoefficientWPerK : null;
+  }, project.building.siteMeasureGeometry ? (zone, airChanges) => roomEnvelopeLoss(project, zone, airChanges) : null);
   const input = field(dynamic, "simulationInput", "textarea", data.simulation ?? "");
   input.rows = 13;
   input.spellcheck = false;
-  input.addEventListener("change", () => {
+  function applySimulationInput() {
     data.simulation = input.value;
     clearResult();
     summary.textContent = "";
     showComparison();
     persist();
+  }
+  input.addEventListener("change", () => {
+    applySimulationInput();
+    refreshEditor();
   });
   button(dynamic, "exampleInputs", () => {
     if (worker) return;
@@ -200,9 +217,14 @@ export function mountWorkbench(container, project, t, changed, updateBoundaries,
     ctx.clearRect(0, 0, chart.width, chart.height);
     if (!series.length) return;
     const rows = series.filter((_, i) => i % Math.max(1, Math.floor(series.length / 600)) === 0 || i === series.length - 1);
-    const points = [...rows.flatMap(row => row[key]), ...overlay.map(point => point.value)].filter(Number.isFinite);
-    if (!points.length) return;
-    const max = Math.max(...points) + 0.5, min = Math.min(...points) - 0.5;
+    let max = -Infinity, min = Infinity;
+    for (const row of rows) for (const value of row[key]) {
+      max = Math.max(max, value); min = Math.min(min, value);
+    }
+    for (const { value } of overlay) {
+      max = Math.max(max, value); min = Math.min(min, value);
+    }
+    max += 0.5; min -= 0.5;
     const start = rows[0][times], end = rows.at(-1)[times];
     const x = hour => 50 + (hour - start) / (end - start || 1) * 650;
     const y = v => 230 - (v - min) / (max - min) * 208;
@@ -225,19 +247,74 @@ export function mountWorkbench(container, project, t, changed, updateBoundaries,
   }
 
   const sensors = details("sensors", "sensorsNote");
-  const name = field(sensors, "sensorName", "input", data.sensorName ?? "");
-  const file = field(sensors, "measurementFile", "input", null, "file");
+  const sensorSeries = migrateSensorSeries(data);
+  let selectedSensor = sensorSeries[0];
+  const sensorSelect = field(sensors, "selectedSensor", "select");
+  button(sensors, "addSensor", () => {
+    selectedSensor = { name: "", measurements: [], start: "", zone: null, passiveEnd: "" };
+    sensorSeries.push(selectedSensor);
+    data.sensors = sensorSeries;
+    persist();
+    refreshSensor();
+    name.focus();
+  });
+  const sensorFields = node(sensors, "fieldset");
+  node(sensorFields, "legend", t("sensorSettings"));
+  const name = field(sensorFields, "sensorName", "input");
+  const rooms = project.building.siteMeasureGeometry ? planRooms(project.building.siteMeasureGeometry) : [];
+  const placement = node(sensorFields, "fieldset");
+  node(placement, "legend", t("sensorPlacement"));
+  node(placement, "p", t("sensorPlacementNote")).className = "section-note";
+  placement.hidden = !rooms.length;
+  const roomSelect = field(placement, "smRoom", "select");
+  roomSelect.add(new Option(t("sensorNotPlaced"), ""));
+  for (const { key, building, floor, room } of rooms) {
+    roomSelect.add(new Option(`${building.name} / ${floor.name} / ${room.name}`, key));
+  }
+  const coordinates = node(placement, "div");
+  coordinates.className = "field-grid";
+  const positionFields = Object.fromEntries(["x", "y", "z"].map(axis => {
+    const control = field(coordinates, `sensorPosition_${axis}`, "input", null, "number");
+    control.step = "any";
+    return [axis, control];
+  }));
+  function refreshPosition() {
+    roomSelect.value = selectedSensor?.placement?.roomKey ?? "";
+    for (const [axis, control] of Object.entries(positionFields)) control.value = selectedSensor?.placement?.[axis] ?? "";
+    coordinates.classList.toggle("field-grid", Boolean(roomSelect.value));
+    coordinates.hidden = !roomSelect.value;
+  }
+  roomSelect.addEventListener("change", () => {
+    if (roomSelect.value) selectedSensor.placement = { roomKey: roomSelect.value, x: null, y: null, z: null };
+    else delete selectedSensor.placement;
+    positionOut.textContent = "";
+    refreshPosition(); persist(); refreshBuilding();
+  });
+  const positionOut = status(placement);
+  button(coordinates, "applySensorPosition", () => {
+    const value = { roomKey: roomSelect.value, ...Object.fromEntries(Object.entries(positionFields)
+      .map(([axis, control]) => [axis, control.valueAsNumber])) };
+    const room = rooms.find(r => r.key === value.roomKey);
+    if (!room || !sensorPosition(room, project.building.layout ?? {}, value)) {
+      positionOut.textContent = t("invalidSensorPosition");
+      return;
+    }
+    selectedSensor.placement = value;
+    positionOut.textContent = t("saved");
+    persist(); refreshBuilding();
+  });
+  const file = field(sensorFields, "measurementFile", "input", null, "file");
   file.accept = ".csv,.json";
   const sensorOut = status(sensors);
   const sensorChart = node(sensors, "canvas");
   sensorChart.className = "analysis-chart"; sensorChart.width = 720; sensorChart.height = 260;
-  name.addEventListener("change", () => { data.sensorName = name.value; persist(); });
-  const sensorMetric = field(sensors, "sensorMetric", "select");
+  name.addEventListener("change", () => { selectedSensor.name = name.value; persist(); refreshSensorPicker(); refreshBuilding(); });
+  const sensorMetric = field(sensorFields, "sensorMetric", "select");
   sensorMetric.add(new Option(t("initialTemp"), "temperatureC"));
   sensorMetric.add(new Option(t("humidityInput"), "humidity"));
   function plotSensor() {
     const key = sensorMetric.value;
-    const readings = (data.measurements ?? []).filter(p => Number.isFinite(p[key]));
+    const readings = (selectedSensor?.measurements ?? []).filter(p => Number.isFinite(p[key]));
     const ctx = sensorChart.getContext("2d");
     ctx.clearRect(0, 0, 720, 260);
     sensorChart.hidden = !readings.length;
@@ -256,87 +333,176 @@ export function mountWorkbench(container, project, t, changed, updateBoundaries,
     }
   }
   sensorMetric.addEventListener("change", plotSensor);
-  const start = field(sensors, "simulationStart", "input", data.start ?? "");
-  const zoneIndex = field(sensors, "observedZone", "input", data.zone ?? 1, "number");
+  const start = field(sensorFields, "simulationStart", "input");
+  const zoneIndex = field(sensorFields, "observedZone", "input", null, "number");
   zoneIndex.min = 1; zoneIndex.step = 1;
-  for (const [control, key] of [[start, "start"], [zoneIndex, "zone"]]) {
-    control.addEventListener("change", () => { data[key] = control.value; persist(); showComparison(); });
+  start.addEventListener("change", () => {
+    selectedSensor.start = start.value.trim();
+    clearSensorFit();
+    persist(); showComparison();
+  });
+  zoneIndex.addEventListener("change", () => {
+    if (!zoneIndex.reportValidity()) {
+      zoneIndex.value = selectedSensor.zone ?? "";
+      return;
+    }
+    selectedSensor.zone = Number.isSafeInteger(zoneIndex.valueAsNumber) ? zoneIndex.valueAsNumber : null;
+    zoneIndex.value = selectedSensor.zone ?? "";
+    clearSensorFit();
+    persist(); showComparison();
+  });
+  function refreshSensorPicker() {
+    sensorSelect.replaceChildren(...sensorSeries.map((sensor, i) =>
+      new Option(sensor.name.trim() || `${t("sensorName")} ${i + 1}`, i)));
+    sensorSelect.disabled = !sensorSeries.length;
+    sensorSelect.selectedIndex = sensorSeries.indexOf(selectedSensor);
   }
+  function refreshSensor() {
+    refreshSensorPicker();
+    sensorFields.hidden = !selectedSensor;
+    name.value = selectedSensor?.name ?? "";
+    start.value = selectedSensor?.start ?? "";
+    zoneIndex.value = selectedSensor?.zone ?? "";
+    positionOut.textContent = "";
+    refreshPosition();
+    end.value = selectedSensor?.passiveEnd ?? "";
+    showFit(selectedSensor?.fit);
+    showComparison(); plotSensor();
+  }
+  sensorSelect.addEventListener("change", () => {
+    selectedSensor = sensorSeries[sensorSelect.selectedIndex];
+    refreshSensor();
+  });
+  button(sensorFields, "removeSensor", () => {
+    if (!window.confirm(t("removeSensorConfirm"))) return;
+    const index = sensorSeries.indexOf(selectedSensor);
+    sensorSeries.splice(index, 1);
+    selectedSensor = sensorSeries[Math.min(index, sensorSeries.length - 1)];
+    persist();
+    refreshSensor();
+    refreshBuilding();
+  });
   function showComparison() {
-    if (!data.measurements?.length) { sensorOut.textContent = ""; return; }
-    const last = data.measurements.at(-1);
-    const latest = `${data.measurements.length} · ${new Date(last.time).toISOString()} · ${last.temperatureC ?? "—"} °C · ${last.humidity ?? "—"}%`;
-    sensorOut.textContent = latest;
     if (result) plot(result.series);
-    const when = Date.parse(start.value);
-    const i = Number(zoneIndex.value) - 1;
-    if (!result || !Number.isFinite(when) || !Number.isInteger(i) || !configuration?.zones[i]) return;
-    const compare = compareTemperatures(result, data.measurements, when, i);
+    const readings = selectedSensor?.measurements;
+    if (!readings?.length) { sensorOut.textContent = ""; return; }
+    const last = readings.at(-1);
+    sensorOut.textContent = `${readings.length} · ${new Date(last.time).toISOString()} · ${last.temperatureC ?? "—"} °C · ${last.humidity ?? "—"}%`;
+    if (!result) return;
+    const when = Date.parse(selectedSensor.start || configuration?.weatherSource?.start);
+    const i = selectedSensor.zone - 1;
+    if (!Number.isFinite(when) || !configuration?.zones[i]) {
+      sensorOut.textContent += ` · ${t("sensorNeedsAlignment")}`;
+      return;
+    }
+    const compare = compareTemperatures(result, readings, when, i);
     sensorOut.textContent += compare
       ? ` · n=${compare.count} · MAE ${f(compare.mae)} °C · RMSE ${f(compare.rmse)} °C · ${t("bias")}: ${f(compare.bias)} °C`
       : ` · ${t("noOverlap")}`;
     if (compare) {
-      const overlay = data.measurements.map(point => ({ hour: (point.time - when) / 3600000, value: point.temperatureC }))
+      const overlay = readings.map(point => ({ hour: (point.time - when) / 3600000, value: point.temperatureC }))
         .filter(point => Number.isFinite(point.value) && point.hour >= 0 && point.hour <= result.series.at(-1).hour);
       plot(result.series, "temperatures", "hour", overlay);
     }
   }
   file.addEventListener("change", async () => {
-    if (!file.files[0]) return;
+    const source = file.files[0], target = selectedSensor;
+    if (!source || !target) return;
+    file.disabled = true;
     try {
-      const observations = parseObservations(await file.files[0].text());
-      const merged = new Map((data.measurements ?? []).map(row => [row.time, row]));
-      for (const row of observations) {
-        const prior = merged.get(row.time);
-        if (prior && ["temperatureC", "humidity"].some(key => prior[key] !== null && row[key] !== null && prior[key] !== row[key])) {
-          throw new Error("measurementConflict");
-        }
-        merged.set(row.time, { time: row.time, temperatureC: row.temperatureC ?? prior?.temperatureC ?? null,
-          humidity: row.humidity ?? prior?.humidity ?? null });
-      }
-      data.measurements = [...merged.values()].sort((a, b) => a.time - b.time);
-      persist(); showComparison(); plotSensor();
-    } catch (e) { error(sensorOut, e); }
-    finally { file.value = ""; }
+      const observations = parseObservations(await source.text());
+      if (!container.contains(sensors) || !sensorSeries.includes(target)) return;
+      target.measurements = mergeObservations(target.measurements, observations);
+      delete target.fit;
+      persist();
+      refreshBuilding();
+      if (target === selectedSensor) { showComparison(); plotSensor(); showFit(); }
+    } catch (e) {
+      if (container.contains(sensors)) error(sensorOut, e);
+    } finally { file.value = ""; file.disabled = false; }
   });
-  showComparison();
-  plotSensor();
 
   const weather = details("weather", "weatherNote");
   const weatherFile = field(weather, "measurementFile", "input", null, "file");
   weatherFile.accept = ".csv,.json";
   const weatherOut = status(weather);
+  function applyWeather(rows, source, location) {
+    if (worker || rows.length > 20000 || rows.some(row => row.temperatureC === null)) throw new Error("weatherCannotApply");
+    const settings = JSON.parse(input.value);
+    if (!settings || typeof settings !== "object" || Array.isArray(settings) || !Array.isArray(settings.zones)) {
+      throw new Error("invalidSimulation");
+    }
+    const first = rows[0].time;
+    const startTime = new Date(first).toISOString();
+    settings.weather = rows.map(({ time, temperatureC, direct, diffuse }) => ({
+      hour: (time - first) / 3600000, temperatureC, ...(direct !== undefined ? { direct, diffuse } : {}),
+    }));
+    settings.weatherSource = { source, start: startTime, ...location };
+    input.value = JSON.stringify(settings, null, 2);
+    input.dispatchEvent(new Event("change"));
+    weatherOut.textContent = `${source} · ${rows.length} · ${startTime}`;
+  }
   weatherFile.addEventListener("change", async () => {
-    if (!weatherFile.files[0] || worker) return;
+    if (!weatherFile.files[0]) return;
+    const selected = weatherFile.files[0];
     try {
-      const rows = parseObservations(await weatherFile.files[0].text());
-      if (rows.some(row => row.temperatureC === null)) throw new Error("invalidMeasurements");
-      const settings = JSON.parse(input.value);
-      settings.weather = rows.map(row => ({ hour: (row.time - rows[0].time) / 3600000, temperatureC: row.temperatureC }));
-      input.value = JSON.stringify(settings, null, 2);
-      input.dispatchEvent(new Event("change"));
-      start.value = new Date(rows[0].time).toISOString();
-      start.dispatchEvent(new Event("change"));
-      weatherOut.textContent = `${rows.length} · ${start.value}`;
+      const rows = parseObservations(await selected.text());
+      if (container.contains(weather)) applyWeather(rows, selected.name);
     } catch (e) { error(weatherOut, e); }
     finally { weatherFile.value = ""; }
   });
+  const notice = node(weather, "p", t("weatherPrivacy"));
+  notice.className = "section-note";
+  const latitude = field(weather, "latitude", "input", data.solar?.latitude, "number");
+  const longitude = field(weather, "longitude", "input", data.solar?.longitude, "number");
+  latitude.step = longitude.step = "any";
+  const from = field(weather, "weatherFrom", "input", null, "date");
+  const to = field(weather, "weatherTo", "input", null, "date");
+  const radiation = field(weather, "weatherRadiation", "input", null, "checkbox");
+  const fetchWeather = button(weather, "weatherDownload", async () => {
+    const controller = new AbortController();
+    weatherRequest = controller;
+    fetchWeather.disabled = true;
+    const originalInput = input.value;
+    weatherOut.textContent = t("weatherLoading");
+    try {
+      const location = { latitude: latitude.valueAsNumber, longitude: longitude.valueAsNumber };
+      const rows = await downloadWeather({
+        ...location, from: from.value, to: to.value, radiation: radiation.checked,
+      }, AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]));
+      if (controller.signal.aborted) return;
+      if (input.value !== originalInput) throw new Error("weatherCannotApply");
+      applyWeather(rows, "Open-Meteo", location);
+    } catch (e) {
+      if (!controller.signal.aborted) {
+        console.error("Weather download failed", e);
+        error(weatherOut, e instanceof TypeError || e.name === "TimeoutError" ? new Error("weatherUnavailable") : e);
+      }
+    } finally {
+      fetchWeather.disabled = false;
+      weatherRequest = undefined;
+    }
+  });
 
   const calibration = details("calibration", "calibrationNote");
-  const end = field(calibration, "passiveEnd", "input", data.passiveEnd ?? "");
+  const end = field(calibration, "passiveEnd", "input");
   const fitOut = status(calibration);
   const showFit = fit => {
     fitOut.textContent = fit ? `τ = ${f(fit.hours)} h · RMSE ${f(fit.rmse)} °C · n=${fit.count}` : "";
   };
-  showFit(data.fit);
+  function clearSensorFit() {
+    delete selectedSensor.fit;
+    showFit();
+  }
+  refreshSensor();
   button(calibration, "fitPassive", () => {
     try {
       const settings = JSON.parse(input.value);
-      const i = Number(zoneIndex.value) - 1;
-      if (!settings.zones?.[i] || !data.measurements || settings.weather?.length) throw new Error("invalidFit");
-      const fit = fitPassiveTimeConstant(data.measurements, Date.parse(start.value), Date.parse(end.value), settings.zones[i].initial, settings.outdoor);
-      data.passiveEnd = end.value;
-      data.fit = { ...fit, start: start.value, end: end.value, initial: settings.zones[i].initial, outdoor: settings.outdoor, zone: i };
+      const i = (selectedSensor?.zone ?? 0) - 1;
+      if (!settings.zones?.[i] || !selectedSensor?.measurements.length || settings.weather?.length) throw new Error("invalidFit");
+      const fit = fitPassiveTimeConstant(selectedSensor.measurements, Date.parse(selectedSensor.start), Date.parse(end.value), settings.zones[i].initial, settings.outdoor);
+      selectedSensor.passiveEnd = end.value;
+      selectedSensor.fit = { ...fit, start: selectedSensor.start, end: end.value, initial: settings.zones[i].initial, outdoor: settings.outdoor, zone: i };
       persist(); showFit(fit);
     } catch (e) { error(fitOut, e); }
   });
@@ -359,12 +525,12 @@ export function mountWorkbench(container, project, t, changed, updateBoundaries,
         dynamic.open = true;
       });
     }
-    tariff.addEventListener("change", () => {
-      if (!tariff.reportValidity()) return;
-      data.tariff = Number.isFinite(tariff.valueAsNumber) ? tariff.valueAsNumber : null;
-      persist(); list();
-    });
   }
+  tariff.addEventListener("change", () => {
+    if (!tariff.reportValidity()) return;
+    data.tariff = Number.isFinite(tariff.valueAsNumber) ? tariff.valueAsNumber : null;
+    persist(); list();
+  });
   button(scenarios, "saveScenario", () => {
     if (!result || !scenarioName.value.trim()) {
       scenarioOut.textContent = t("scenarioNeedsRun");
@@ -379,5 +545,5 @@ export function mountWorkbench(container, project, t, changed, updateBoundaries,
     window.print();
   });
   list();
-  return stop;
+  return () => { weatherRequest?.abort(); stop(); };
 }

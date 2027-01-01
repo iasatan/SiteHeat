@@ -46,12 +46,19 @@ export function validateProject(project) {
     issues.push("Building layout has invalid room or floor settings.");
   }
   const analysis = project.analysis;
+  const validMeasurements = rows => Array.isArray(rows) && rows.every((row, i) =>
+    record(row) && isFiniteNumber(row.time) && isFiniteNumber(new Date(row.time).getTime()) &&
+    (i === 0 || row.time > rows[i - 1].time) &&
+    (row.temperatureC === null || isFiniteNumber(row.temperatureC)) &&
+    (row.humidity === null || (isFiniteNumber(row.humidity) && row.humidity >= 0 && row.humidity <= 100)));
   if (analysis !== undefined && (!record(analysis) ||
-      (analysis.measurements !== undefined && (!Array.isArray(analysis.measurements) ||
-        analysis.measurements.some((row, i, rows) => !record(row) || !isFiniteNumber(row.time) ||
-          !isFiniteNumber(new Date(row.time).getTime()) || (i > 0 && row.time <= rows[i - 1]?.time) ||
-          (row.temperatureC !== null && !isFiniteNumber(row.temperatureC)) ||
-          (row.humidity !== null && (!isFiniteNumber(row.humidity) || row.humidity < 0 || row.humidity > 100))))) ||
+      (analysis.measurements !== undefined && !validMeasurements(analysis.measurements)) ||
+      (analysis.sensors !== undefined && (!Array.isArray(analysis.sensors) || analysis.sensors.some(sensor =>
+        !record(sensor) || typeof sensor.name !== "string" || typeof sensor.start !== "string" ||
+        typeof sensor.passiveEnd !== "string" || !validMeasurements(sensor.measurements) ||
+        (sensor.placement !== undefined && (!record(sensor.placement) || typeof sensor.placement.roomKey !== "string" ||
+          !["x", "y", "z"].every(axis => sensor.placement[axis] === null || isFiniteNumber(sensor.placement[axis])))) ||
+        (sensor.zone !== null && (!Number.isSafeInteger(sensor.zone) || sensor.zone < 1))))) ||
       (analysis.scenarios !== undefined && (!Array.isArray(analysis.scenarios) ||
         analysis.scenarios.some(s => !record(s) || typeof s.name !== "string" || typeof s.input !== "string" ||
           ![s.heatWh, s.coolWh, s.deliveredWh].every(isFiniteNumber)))))) {

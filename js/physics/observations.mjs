@@ -1,3 +1,29 @@
+export function migrateSensorSeries(data) {
+  if (data.sensors !== undefined) return data.sensors;
+  const { sensorName, measurements, start, zone, passiveEnd, fit } = data;
+  if ([sensorName, measurements, start, zone, passiveEnd, fit].every(value => value === undefined)) return [];
+  data.sensors = [{
+    name: sensorName ?? "", measurements: measurements ?? [], start: start ?? "",
+    zone: Number.isSafeInteger(Number(zone)) && Number(zone) > 0 ? Number(zone) : zone === undefined ? 1 : null,
+    passiveEnd: passiveEnd ?? "", fit,
+  }];
+  for (const key of ["sensorName", "measurements", "start", "zone", "passiveEnd", "fit"]) delete data[key];
+  return data.sensors;
+}
+
+export function mergeObservations(existing, incoming) {
+  const merged = new Map(existing.map(row => [row.time, row]));
+  for (const row of incoming) {
+    const prior = merged.get(row.time);
+    if (prior && ["temperatureC", "humidity"].some(key => prior[key] !== null && row[key] !== null && prior[key] !== row[key])) {
+      throw new Error("measurementConflict");
+    }
+    merged.set(row.time, { time: row.time, temperatureC: row.temperatureC ?? prior?.temperatureC ?? null,
+      humidity: row.humidity ?? prior?.humidity ?? null });
+  }
+  return [...merged.values()].sort((a, b) => a.time - b.time);
+}
+
 export function parseObservations(raw) {
   let records;
   if (raw.trimStart().startsWith("[")) records = JSON.parse(raw);

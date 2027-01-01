@@ -5,6 +5,36 @@ export function planRooms(geometry) {
   }))));
 }
 
+function roomTransform(placement, elevation) {
+  const angle = placement.angle * Math.PI / 180;
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  return ({ x, y }, h) => [
+    placement.x + x * cos - y * sin,
+    placement.y + x * sin + y * cos,
+    elevation + h,
+  ];
+}
+
+export function sensorPosition({ room, key, floorKey }, layout, point) {
+  const placement = layout.rooms?.[key], elevation = layout.floors?.[floorKey];
+  const height = placement?.height ?? room.heightM;
+  if (!placement || !point || ![placement.x, placement.y, placement.angle, elevation, height,
+    point.x, point.y, point.z].every(Number.isFinite) || height <= 0 ||
+    point.z < 0 || point.z > height || room.outline.length < 3) return null;
+  const { x, y } = point;
+  let inside = false;
+  for (let i = 0, j = room.outline.length - 1; i < room.outline.length; j = i++) {
+    const a = room.outline[j], b = room.outline[i];
+    const cross = (x - a.x) * (b.y - a.y) - (y - a.y) * (b.x - a.x);
+    if (Math.abs(cross) < 1e-8 && x >= Math.min(a.x, b.x) && x <= Math.max(a.x, b.x) &&
+        y >= Math.min(a.y, b.y) && y <= Math.max(a.y, b.y)) {
+      return roomTransform(placement, elevation)(point, point.z);
+    }
+    if ((a.y > y) !== (b.y > y) && x < a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y)) inside = !inside;
+  }
+  return inside ? roomTransform(placement, elevation)(point, point.z) : null;
+}
+
 export function buildScene(rooms, layout) {
   const faces = [];
   const unresolved = [];
@@ -17,12 +47,7 @@ export function buildScene(rooms, layout) {
       unresolved.push({ key, wallId: null });
       continue;
     }
-    const angle = placement.angle * Math.PI / 180;
-    const transform = ({ x, y }, h) => [
-      placement.x + x * Math.cos(angle) - y * Math.sin(angle),
-      placement.y + x * Math.sin(angle) + y * Math.cos(angle),
-      z + h,
-    ];
+    const transform = roomTransform(placement, z);
     const face = (points, kind, wallId = null) => faces.push({ points, kind, key, floorKey, wallId });
     face(room.outline.map(p => transform(p, 0)), "floor");
     face(room.outline.map(p => transform(p, height)), "ceiling");

@@ -1,6 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateHeatLoss } from "../js/physics/heat-loss.mjs";
+import { calculateHeatLoss, roomEnvelopeLoss } from "../js/physics/heat-loss.mjs";
+
+test("copies only the assigned rooms' exterior rows and requires explicit ventilation and U-values", () => {
+  const outline = [[0, 0], [4, 0], [4, 3], [0, 3]].map(([x, y]) => ({ x, y }));
+  const key = id => JSON.stringify(["b", "f", id]);
+  const boundary = (id, areaM2, uValueWm2K) => ({ geometrySource: JSON.stringify([key(id), ["w"]]), areaM2, uValueWm2K });
+  const building = {
+    siteMeasureGeometry: { buildings: [{ id: "b", floors: [{ id: "f", rooms: [
+      { id: "a", outline, heightM: 3 }, { id: "b", outline, heightM: 3 }, { id: "c", outline, heightM: 3 },
+    ] }] }] },
+    layout: { rooms: { [key("a")]: { zone: 2 }, [key("b")]: { zone: 2, height: 2 }, [key("c")]: { zone: 1 } } },
+    boundaries: [boundary("a", 10, 0.5), boundary("a", 2, 2), boundary("c", 50, null), { areaM2: 100, uValueWm2K: 9 }],
+  };
+  const project = { building };
+  assert.equal(roomEnvelopeLoss(project, 2, 0), 9);
+  assert.ok(Math.abs(roomEnvelopeLoss(project, 2, 0.5) - 19.05) < 1e-9);
+  assert.throws(() => roomEnvelopeLoss(project, 2, null), /networkNeedsAirChanges/);
+  assert.throws(() => roomEnvelopeLoss(project, 1, 0), /incompleteBoundary/);
+});
 import { createProject, validateProject } from "../js/core/project.mjs";
 
 function configuredProject() {
