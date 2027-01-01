@@ -28,6 +28,12 @@ test("direct development uses one version for the UI and project exports", () =>
   assertVersionConsumers(APP_VERSION, serializeProject, showApplicationVersion);
 });
 
+test("the version display is in the header", async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /<header\b[^>]*>[\s\S]*id="application-version"[\s\S]*<\/header>/);
+  assert.equal((html.match(/id="application-version"/g) ?? []).length, 1);
+});
+
 test("local and CI builds embed their version in both consumers and the offline shell", async () => {
   const temp = await mkdtemp(join(tmpdir(), "siteheat-version-"));
   try {
@@ -45,7 +51,7 @@ test("local and CI builds embed their version in both consumers and the offline 
       const consumers = await import(pathToFileURL(join(output, "js/core/project-file.mjs")));
       assertVersionConsumers(expected, consumers.serializeProject, consumers.showApplicationVersion);
       const worker = await readFile(join(output, "service-worker.js"), "utf8");
-      assert.ok(worker.includes(`siteheat-shell-v21-${expected}:`));
+      assert.ok(worker.includes(`siteheat-shell-v22-${expected}:`));
       assert.ok(worker.includes('"./js/version.mjs"'));
       assert.ok(worker.includes('"./js/core/project-file.mjs"'));
     }
