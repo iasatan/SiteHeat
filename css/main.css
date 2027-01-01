@@ -154,6 +154,12 @@ td:last-child { width: 1%; }
 .boundary-input { height: 36px; font-size: 13px; }
 .boundary-name { min-width: 150px; }
 .boundary-number { min-width: 95px; }
+.wall-assembly { min-width: 190px; margin-top: 6px; font-size: 12px; }
+.wall-assembly summary { cursor: pointer; color: var(--accent-dark); }
+.wall-assembly .field { margin-top: 10px; }
+.wall-assembly select { width: 100%; }
+.wall-assembly .button { margin-top: 10px; }
+.wall-assembly .section-note { margin: 10px 0; }
 .row-loss { white-space: nowrap; font-size: 13px; font-variant-numeric: tabular-nums; }
 .remove-row { padding: 7px 8px; border: 0; color: var(--danger); background: transparent; font-size: 12px; font-weight: 700; }
 .empty-state { margin: 0; padding: 20px 8px; color: var(--muted); font-size: 13px; text-align: center; }

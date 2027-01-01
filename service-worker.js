@@ -1,4 +1,4 @@
-const CACHE_NAME = `siteheat-shell-v19:${self.registration.scope}`;
+const CACHE_NAME = `siteheat-shell-v20:${self.registration.scope}`;
 const CACHE_SUFFIX = `:${self.registration.scope}`;
 const APP_SHELL = [
   "./",
@@ -14,6 +14,8 @@ const APP_SHELL = [
   "./js/import/plan-preview.mjs",
   "./js/physics/heat-loss.mjs",
   "./js/physics/network.mjs",
+  "./js/physics/wall-assembly.mjs",
+  "./js/physics/wall-assembly-editor.mjs",
   "./js/physics/network-editor.mjs",
   "./js/physics/solar.mjs",
   "./js/physics/weather.mjs",
