@@ -1,10 +1,12 @@
-import { buildScene, planRooms, sensorPosition } from "./model.mjs";
+import { buildScene, initializeLayout, planRooms, sensorPosition, updateFloorElevations } from "./model.mjs";
 import { exteriorAreas } from "./envelope.mjs";
 
 export function mountBuilding(container, project, t, changed, addExterior) {
   container.replaceChildren();
   if (!project.building.siteMeasureGeometry) return;
   const rooms = planRooms(project.building.siteMeasureGeometry);
+  const layout = project.building.layout ??= { floors: {}, rooms: {} };
+  if (initializeLayout(rooms, layout)) changed();
   const options = (items, label) => {
     const select = document.createElement("select");
     for (const [value, name] of items) select.add(new Option(name, value));
@@ -30,7 +32,6 @@ export function mountBuilding(container, project, t, changed, addExterior) {
     });
     return field(label, input).wrap;
   }
-  const layout = project.building.layout ?? { floors: {}, rooms: {} };
   const choose = options(rooms.map(({ key, room, floor, building }) => [key, `${building.name} / ${floor.name} / ${room.name}`]), t("smRoom"));
   const floorFilter = options([["", t("allFloors")], ...new Map(rooms.map(r => [r.floorKey, `${r.building.name} / ${r.floor.name}`]))], t("floorVisibility"));
   const panel = document.createElement("div");
@@ -71,6 +72,14 @@ export function mountBuilding(container, project, t, changed, addExterior) {
   button(t("wallTransparency"), () => transparent = !transparent);
   button(t("roomIsolation"), () => isolated = !isolated);
   button(t("explodeFloors"), () => exploded = !exploded);
+  button(t("autoFloorElevations"), () => {
+    if (!window.confirm(t("autoFloorElevationsConfirm"))) return;
+    for (const { floorKey } of rooms) layout.autoFloors[floorKey] = true;
+    updateFloorElevations(rooms, layout);
+    fields();
+    changed();
+    rebuild();
+  });
   floorFilter.control.addEventListener("change", draw);
   function persist() { project.building.layout = layout; }
   function fields() {
@@ -78,11 +87,21 @@ export function mountBuilding(container, project, t, changed, addExterior) {
     const placement = layout.rooms[key] ??= { x: null, y: null, angle: null, height: null, openings: {} };
     const update = key => value => { placement[key] = value; persist(); };
     panel.replaceChildren(
-      number(t("floorElevation"), layout.floors[floorKey], value => { layout.floors[floorKey] = value; persist(); }),
+      number(t("floorElevation"), layout.floors[floorKey], value => {
+        layout.autoFloors[floorKey] = value === null;
+        layout.floors[floorKey] = value;
+        updateFloorElevations(rooms, layout);
+        persist();
+        fields();
+      }),
       number(t("roomX"), placement.x, update("x")),
       number(t("roomY"), placement.y, update("y")),
       number(t("roomAngle"), placement.angle, update("angle")),
-      number(t("roomHeight"), placement.height ?? room.heightM, update("height"), 0.001),
+      number(t("roomHeight"), placement.height ?? room.heightM, value => {
+        update("height")(value);
+        updateFloorElevations(rooms, layout);
+        fields();
+      }, 0.001),
       number(t("observedZone"), placement.zone, update("zone"), 1),
     );
     openingFields.replaceChildren();

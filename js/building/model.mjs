@@ -5,6 +5,114 @@ export function planRooms(geometry) {
   }))));
 }
 
+export function initializeLayout(rooms, layout) {
+  const byBuilding = new Map();
+  for (const ref of rooms) {
+    const floors = byBuilding.get(ref.building.id) ?? new Map();
+    const floorRooms = floors.get(ref.floorKey) ?? [];
+    floorRooms.push(ref);
+    floors.set(ref.floorKey, floorRooms);
+    byBuilding.set(ref.building.id, floors);
+  }
+
+  let buildingOffset = 0;
+  let changed = false;
+  for (const floors of byBuilding.values()) {
+    const floorWidths = [...floors.values()].map(floorRooms => floorRooms.reduce((width, ref) => {
+      const xs = ref.room.outline.map(point => point.x);
+      return width + (xs.length ? Math.max(...xs) - Math.min(...xs) : 0) + 1.5;
+    }, 0));
+    for (const [, floorRooms] of floors) {
+      let cursor = buildingOffset;
+      for (const { room, key } of floorRooms) {
+        const placement = layout.rooms[key] ??= { openings: {} };
+        placement.openings ??= {};
+        const xs = room.outline.map(point => point.x);
+        const ys = room.outline.map(point => point.y);
+        const minX = xs.length ? Math.min(...xs) : 0;
+        const minY = ys.length ? Math.min(...ys) : 0;
+        if (!Number.isFinite(placement.x)) {
+          placement.x = cursor - minX;
+          changed = true;
+        }
+        if (!Number.isFinite(placement.y)) {
+          placement.y = -minY;
+          changed = true;
+        }
+        if (!Number.isFinite(placement.angle)) {
+          placement.angle = 0;
+          changed = true;
+        }
+        cursor += (xs.length ? Math.max(...xs) - minX : 0) + 1.5;
+      }
+    }
+    buildingOffset += Math.max(...floorWidths, 0) + 3;
+  }
+  if (!layout.autoFloors) {
+    layout.autoFloors = {};
+    for (const { floorKey } of rooms) {
+      if (!Number.isFinite(layout.floors[floorKey])) layout.autoFloors[floorKey] = true;
+    }
+    changed = true;
+  }
+  for (const { floorKey } of rooms) {
+    if (!Object.hasOwn(layout.floors, floorKey) && !Object.hasOwn(layout.autoFloors, floorKey)) {
+      layout.autoFloors[floorKey] = true;
+      changed = true;
+    }
+  }
+  if (updateFloorElevations(rooms, layout)) changed = true;
+  return changed;
+}
+
+export function updateFloorElevations(rooms, layout) {
+  const buildings = new Map();
+  for (const ref of rooms) {
+    const levels = buildings.get(ref.building.id) ?? new Map();
+    const levelRooms = levels.get(ref.floor.level) ?? [];
+    levelRooms.push(ref);
+    levels.set(ref.floor.level, levelRooms);
+    buildings.set(ref.building.id, levels);
+  }
+  let changed = false;
+  for (const levels of buildings.values()) {
+    const sorted = [...levels.entries()].sort(([a], [b]) => a - b);
+    const anchor = sorted.reduce((best, [level], i) =>
+      Math.abs(level) < Math.abs(sorted[best][0]) ? i : best, 0);
+    const elevation = refs => {
+      const manual = refs.find(ref => !layout.autoFloors[ref.floorKey] && Number.isFinite(layout.floors[ref.floorKey]));
+      return manual ? layout.floors[manual.floorKey] : layout.floors[refs[0].floorKey];
+    };
+    const height = refs => {
+      const heights = refs.map(({ room, key }) => layout.rooms[key]?.height ?? room.heightM);
+      return heights.every(value => Number.isFinite(value) && value > 0) ? Math.max(...heights) : null;
+    };
+    const set = (refs, value) => {
+      for (const { floorKey } of refs) {
+        if (layout.autoFloors[floorKey] && layout.floors[floorKey] !== value) {
+          layout.floors[floorKey] = value;
+          changed = true;
+        }
+      }
+    };
+    const anchorRooms = sorted[anchor][1];
+    const manualAnchor = anchorRooms.find(ref =>
+      !layout.autoFloors[ref.floorKey] && Number.isFinite(layout.floors[ref.floorKey]));
+    set(anchorRooms, manualAnchor ? layout.floors[manualAnchor.floorKey] : 0);
+    for (let i = anchor + 1; i < sorted.length; i++) {
+      const lower = sorted[i - 1][1];
+      const z = elevation(lower), h = height(lower);
+      set(sorted[i][1], Number.isFinite(z) && h !== null ? z + h + 0.3 : null);
+    }
+    for (let i = anchor - 1; i >= 0; i--) {
+      const current = sorted[i][1];
+      const z = elevation(sorted[i + 1][1]), h = height(current);
+      set(current, Number.isFinite(z) && h !== null ? z - h - 0.3 : null);
+    }
+  }
+  return changed;
+}
+
 function roomTransform(placement, elevation) {
   const angle = placement.angle * Math.PI / 180;
   const cos = Math.cos(angle), sin = Math.sin(angle);
