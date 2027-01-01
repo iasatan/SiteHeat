@@ -4,6 +4,7 @@ import { renderPlanPreview } from "./import/plan-preview.mjs";
 import { calculateHeatLoss, zoneRoomVolume } from "./physics/heat-loss.mjs";
 import { mountBuilding } from "./building/workspace.mjs";
 import { mountWorkbench } from "./physics/workbench.mjs";
+import { mountWallAssembly } from "./physics/wall-assembly-editor.mjs";
 import { getProject, listProjects, saveProject } from "./storage/project-store.mjs";
 
 const elements = Object.fromEntries([
@@ -122,9 +123,16 @@ function renderBoundaries() {
     uInput.step = "any";
     uInput.inputMode = "decimal";
     uInput.value = boundary.uValueWm2K ?? "";
+    uInput.readOnly = Boolean(boundary.wallAssembly);
     uInput.setAttribute("aria-label", t("uValue"));
     uInput.dataset.field = "uValueWm2K";
     uCell.append(uInput);
+    mountWallAssembly(uCell, boundary, t, () => {
+      uInput.readOnly = Boolean(boundary.wallAssembly);
+      uInput.value = boundary.uValueWm2K ?? "";
+      updateCalculations();
+      scheduleSave();
+    });
 
     const lossCell = document.createElement("td");
     lossCell.className = "row-loss";

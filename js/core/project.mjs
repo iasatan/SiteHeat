@@ -1,3 +1,5 @@
+import { validWallAssembly, wallAssemblyU } from "../physics/wall-assembly.mjs";
+
 export const PROJECT_SCHEMA_VERSION = 1;
 
 function isFiniteNumber(value) {
@@ -95,6 +97,10 @@ export function validateProject(project) {
     for (const key of ["areaM2", "uValueWm2K"]) {
       if (boundary[key] !== null && (!isFiniteNumber(boundary[key]) || boundary[key] < 0)) {
         issues.push(`Boundary ${boundary.id}: ${key} must be a non-negative finite number or null.`);
+      }
+      if (boundary.wallAssembly !== undefined &&
+          (!validWallAssembly(boundary.wallAssembly) || boundary.uValueWm2K !== wallAssemblyU(boundary.wallAssembly))) {
+        issues.push(`Boundary ${boundary.id}: wall assembly or calculated U-value is invalid.`);
       }
     }
   }

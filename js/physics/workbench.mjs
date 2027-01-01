@@ -80,6 +80,7 @@ export function mountWorkbench(container, project, t, changed, updateBoundaries,
       const boundary = project.building.boundaries.find(item => item.id === boundarySelect.value);
       if (!boundary) throw new Error("chooseBoundary");
       const u = assemblyU();
+      delete boundary.wallAssembly;
       boundary.uValueWm2K = u;
       uOut.textContent = `${boundary.name}: ${f(u)} W/m²K`;
       updateBoundaries();
