@@ -1,7 +1,7 @@
 import { createProject, PROJECT_SCHEMA_VERSION, validateProject } from "./core/project.mjs";
 import { MAX_SITE_MEASURE_BYTES, normalizeSiteMeasure } from "./import/sitemeasure-adapter.mjs";
 import { renderPlanPreview } from "./import/plan-preview.mjs";
-import { calculateHeatLoss } from "./physics/heat-loss.mjs";
+import { calculateHeatLoss, zoneRoomVolume } from "./physics/heat-loss.mjs";
 import { mountBuilding } from "./building/workspace.mjs";
 import { mountWorkbench } from "./physics/workbench.mjs";
 import { getProject, listProjects, saveProject } from "./storage/project-store.mjs";
@@ -29,6 +29,27 @@ function makeId(prefix) {
 
 function t(key) {
   return translations[currentLanguage][key] ?? key;
+}
+
+function syncZoneVolume() {
+  const zone = project.building.zones[0];
+  const volume = zoneRoomVolume(project);
+  if (volume !== null) {
+    const changed = zone.volumeM3 !== volume;
+    zone.volumeM3 = volume;
+    elements["zone-volume"].value = volume;
+    elements["zone-volume"].readOnly = true;
+    document.getElementById("zone-volume-note").hidden = false;
+    updateCalculations();
+    return changed;
+  }
+  const cleared = elements["zone-volume"].readOnly && zone.volumeM3 !== null;
+  if (cleared) zone.volumeM3 = null;
+  elements["zone-volume"].readOnly = false;
+  elements["zone-volume"].value = zone.volumeM3 ?? "";
+  document.getElementById("zone-volume-note").hidden = true;
+  updateCalculations();
+  return cleared;
 }
 
 function createLocalizedProject() {
@@ -126,6 +147,8 @@ function render() {
   const zone = project.building.zones[0];
   elements["project-name"].value = project.name;
   elements["zone-name"].value = zone.name;
+  elements["zone-volume"].readOnly = false;
+  document.getElementById("zone-volume-note").hidden = true;
   elements["zone-volume"].value = zone.volumeM3 ?? "";
   elements["zone-ach"].value = zone.airChangesPerHour ?? "";
   elements.setpoint.value = zone.setpointC ?? "";
@@ -138,11 +161,15 @@ function render() {
   else elements["saved-plan-preview"].replaceChildren();
   document.getElementById("building-panel").hidden = !geometry;
   unmountWorkbench?.();
-  const building = mountBuilding(document.getElementById("building-workspace"), project, t, scheduleSave, addExterior);
+  const building = mountBuilding(document.getElementById("building-workspace"), project, t, () => {
+    syncZoneVolume();
+    scheduleSave();
+  }, addExterior);
   unmountWorkbench = mountWorkbench(document.getElementById("analysis-workbench"), project, t, scheduleSave, () => {
     renderBoundaries();
     updateCalculations();
   }, building?.showFrame ?? (() => {}), building?.refresh ?? (() => {}));
+  if (syncZoneVolume()) scheduleSave();
 }
 
 async function refreshProjectPicker() {
