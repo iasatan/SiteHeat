@@ -203,7 +203,7 @@
   "smIssue_wallOverlap": "Perimeter segments cross or overlap.",
   "smIssue_wallOutline": "Wall perimeter disagrees with the room outline.",
   "smIssue_openingOverlap": "Opening spans overlap.",
-  "smIssue_windowSill": "Window sill heights are not exported.",
+  "smIssue_windowSill": "Window sill height is missing, invalid, or exceeds room height.",
   "zoneName": "Thermal zone",
   "volume": "Zone air volume (m³)",
   "airChanges": "Ventilation (air changes/hour)",

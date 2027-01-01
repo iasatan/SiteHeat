@@ -71,7 +71,7 @@ export function buildScene(rooms, layout) {
       const dy = (wall.end.y - wall.start.y) / length;
       const cuts = wall.cuts.map(o => {
         const choice = placement.openings && Object.hasOwn(placement.openings, o.id) ? placement.openings[o.id] : undefined;
-        const bottom = o.kind === "door" ? 0 : choice?.sill;
+        const bottom = o.kind === "door" ? 0 : choice?.sill ?? o.sillM;
         const top = bottom + (choice?.height ?? o.heightM ?? NaN);
         const left = (o.start.x - wall.start.x) * dx + (o.start.y - wall.start.y) * dy;
         const right = left + o.widthM;

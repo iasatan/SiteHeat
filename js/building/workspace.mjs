@@ -123,7 +123,7 @@ export function mountBuilding(container, project, t, changed, addExterior) {
       };
       const name = `${t(o.kind)} ${o.id}`;
       openingFields.append(number(`${name} · ${t("roomHeight")}`, placement.openings[o.id]?.height ?? o.heightM, update("height"), 0.001));
-      if (o.kind === "window") openingFields.append(number(`${name} · ${t("windowSill")}`, placement.openings[o.id]?.sill, update("sill"), 0));
+      if (o.kind === "window") openingFields.append(number(`${name} · ${t("windowSill")}`, placement.openings[o.id]?.sill ?? o.sillM, update("sill"), 0));
     }
   }
   choose.control.addEventListener("change", () => { fields(); draw(); });
