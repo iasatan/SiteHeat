@@ -13,7 +13,7 @@ The domain model is in `src/domain/models.ts`, validation in `src/data/schema.ts
 | `room.walls[]` | Room-local wall segments with endpoints and thickness in meters. Optional `lengthMeters` is a measurement override, not necessarily the endpoint distance; both are retained. |
 | `room.heightMeters` | Optional. SiteMeasure displays 2.7 m if absent; SiteHeat marks it as missing, not measured. |
 | `room.doors[]`, `room.windows[]` | An unsplit opening is measured from `wall.start` along the wall. With `rightWallId`, there is a gap from the first segment's end to the right segment's start. The serialized offset then need not be local to either segment; the gap determines the position and is checked against the declared width. |
-| Opening heights | Optional; SiteMeasure renders 2.1 m for a missing door height and 1.2 m for a missing window height. Its 0.9 m window sill is a display convention, not an exported measurement. SiteHeat does not substitute these values. |
+| Opening heights | Optional; SiteMeasure renders 2.1 m for a missing door height and 1.2 m for a missing window height. An exported window `sillHeightMeters` is the sill height above the floor and is used by SiteHeat. SiteHeat does not substitute SiteMeasure's 0.9 m display convention when it is absent. |
 
 ## Import and validation
 

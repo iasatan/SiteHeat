@@ -203,7 +203,7 @@
   "smIssue_wallOverlap": "A kerület szakaszai keresztezik vagy átfedik egymást.",
   "smIssue_wallOutline": "A falak kerülete eltér a helyiség kontúrjától.",
   "smIssue_openingOverlap": "A nyílások átfedik egymást.",
-  "smIssue_windowSill": "Az export nem tartalmaz ablakpárkány-magasságot.",
+  "smIssue_windowSill": "Az ablakpárkány magassága hiányzik, érvénytelen vagy meghaladja a helyiség magasságát.",
   "zoneName": "Hőtechnikai zóna",
   "volume": "Zóna légtérfogata (m³)",
   "airChanges": "Légcsere (1/óra)",

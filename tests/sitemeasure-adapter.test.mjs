@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeSiteMeasure } from "../js/import/sitemeasure-adapter.mjs";
+import { buildScene } from "../js/building/model.mjs";
 import { exteriorAreas } from "../js/building/envelope.mjs";
 
 function fixture() {
@@ -42,7 +43,9 @@ test("normalizes local meters and split and unsplit openings without manufacturi
     { id: "split-window", start: { x: 3, y: 0 }, end: { x: 4, y: 0 }, heightM: null, sillM: null },
     { id: "window", start: { x: 4, y: 3 }, end: { x: 2, y: 3 }, heightM: 1.2, sillM: null },
   ]);
-  assert.deepEqual(room.issues.map(note => note.code), ["roomHeight", "openingHeight", "openingHeight", "windowSill"]);
+  assert.deepEqual(room.issues.map(note => note.code), [
+    "roomHeight", "openingHeight", "openingHeight", "windowSill", "windowSill",
+  ]);
 });
 
 test("reports bad split gaps, conflicting measurements and overlapping or disconnected walls", () => {
@@ -57,6 +60,26 @@ test("reports bad split gaps, conflicting measurements and overlapping or discon
   for (const code of ["openingGap", "wallLength", "wallOverlap", "wallConnections"]) {
     assert.ok(result.issues.some(note => note.code === code), code);
   }
+});
+
+test("uses the exported window sill height in the 3D scene unless overridden", () => {
+  const { file, room: sourceRoom } = fixture();
+  sourceRoom.heightMeters = 3;
+  sourceRoom.doors[0].heightMeters = 2.1;
+  sourceRoom.windows[0].heightMeters = 1.2;
+  sourceRoom.windows[0].sillHeightMeters = 0.5;
+  sourceRoom.windows[1].sillHeightMeters = 0.8;
+  const room = normalizeSiteMeasure(file).buildings[0].floors[0].rooms[0];
+  assert.deepEqual(room.openings.filter(opening => opening.kind === "window").map(opening => opening.sillM), [0.5, 0.8]);
+
+  const ref = { room, key: "room", floorKey: "floor" };
+  const layout = { floors: { floor: 0 }, rooms: { room: { x: 0, y: 0, angle: 0 } } };
+  const wallFaces = buildScene([ref], layout).faces.filter(face => face.kind === "wall" && face.wallId === "south");
+  assert.ok(wallFaces.some(face => face.points.every(([, , z]) => z === 0.8)));
+
+  layout.rooms.room.openings = { window: { sill: 1 } };
+  const overriddenFaces = buildScene([ref], layout).faces.filter(face => face.kind === "wall" && face.wallId === "south");
+  assert.ok(overriddenFaces.some(face => face.points.every(([, , z]) => z === 1)));
 });
 
 test("rejects backup containers and unknown versions", () => {

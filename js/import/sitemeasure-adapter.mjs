@@ -120,11 +120,17 @@ function normalizeRoom(source) {
           gap.along <= wall.lengthM || continuation.along <= gap.along) issue("openingAlignment", opening.id);
       }
       const heightM = dimension(opening.heightMeters) ? opening.heightMeters : null;
+      const sillM = kind === "door" ? 0 :
+        Number.isFinite(opening.sillHeightMeters) && opening.sillHeightMeters >= 0 ? opening.sillHeightMeters : null;
       if (heightM === null || (room.heightM !== null && heightM > room.heightM)) issue("openingHeight", opening.id);
+      if (kind === "window" && (sillM === null ||
+        (heightM !== null && room.heightM !== null && sillM + heightM > room.heightM))) {
+        issue("windowSill", opening.id);
+      }
       room.openings.push({
         id: opening.id, kind, wallId: wall.id, rightWallId: right?.id ?? null,
         start: split ? wall.end : at(offset), end: split ? right.start : at(offset + widthM),
-        widthM, heightM, sillM: kind === "door" ? 0 : null,
+        widthM, heightM, sillM,
       });
     }
   }
@@ -149,7 +155,6 @@ function normalizeRoom(source) {
   if (room.openings.some((opening, i) => room.openings.slice(i + 1).some(other => overlaps(opening, other)))) {
     issue("openingOverlap");
   }
-  if (room.openings.some(opening => opening.kind === "window")) issue("windowSill");
   return room;
 }
 
